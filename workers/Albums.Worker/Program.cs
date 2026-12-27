@@ -464,27 +464,8 @@ internal class Program
     }
 
     // Build more matchable eBay queries: strip edition suffixes/parentheses
-    private static string MakeEbayQuery(AlbumAggregate a)
-    {
-        string artist = (a.Artists.FirstOrDefault() ?? "").Trim();
-        string album = (a.AlbumName ?? "").Trim();
-
-        // strip parentheticals: "Album (Deluxe Edition)" -> "Album"
-        int i = album.IndexOf(" (", StringComparison.Ordinal);
-        if (i > 0) album = album[..i];
-
-        // strip after " - " or ":" which often carry edition/remaster info
-        foreach (var sep in new[] { " - ", ": " })
-        {
-            int j = album.IndexOf(sep, StringComparison.Ordinal);
-            if (j > 0) { album = album[..j]; break; }
-        }
-
-        artist = artist.Replace("’", "'"); // normalize apostrophes
-        album = album.Replace("’", "'");
-
-        return $"{artist} {album} vinyl";
-    }
+    internal static string VinylSearchTerm(AlbumAggregate album) =>
+        $"{album.Artists.FirstOrDefault()?.Trim()} {NormalizeAlbumTitle(album.AlbumName)}".Trim().Replace('’', '\'');
 
     // Extra heuristic to keep vinyl, ditch CDs/cassettes/DVDs
     private static bool LooksLikeVinylTitle(string? title)
@@ -631,10 +612,11 @@ internal class Program
 
         var ebayToken = await EbayApi.GetAppAccessTokenAsync(http, clientId, clientSecret);
 
-        var queries = topAlbums.Select(a => (Album: a, Query: MakeEbayQuery(a))).ToList();
+        var queries = topAlbums.Select(a => (Album: a, Query: VinylSearchTerm(a) + " vinyl")).ToList();
 
         var gate = new SemaphoreSlim(Math.Max(1, concurrency));
-        var bag = new System.Collections.Concurrent.ConcurrentDictionary<string, EbayApi.EbayItem>(StringComparer.Ordinal);
+        var bag = new System.Collections.Concurrent.ConcurrentDictionary<string,
+            (EbayApi.EbayItem Item, AlbumAggregate Album, bool Auction)>(StringComparer.Ordinal);
         var rnd = new Random();
 
         async Task RunQueryAsync((AlbumAggregate Album, string Query) q)
@@ -676,7 +658,8 @@ internal class Program
 
                     if (!LooksLikeVinylTitle(item.Title)) continue;
 
-                    bag.TryAdd(item.ItemId ?? Guid.NewGuid().ToString("N"), item);
+                    var key = string.IsNullOrWhiteSpace(item.ItemId) ? item.WebUrl : item.ItemId;
+                    bag.TryAdd(key, (item, q.Album, isAuction));
                 }
 
                 await Task.Delay(150 + rnd.Next(75));
@@ -695,27 +678,15 @@ internal class Program
         Console.WriteLine($"eBay: got {bag.Count} unique items after filtering.");
 
         // Auctions first (cheapest), then Buy-It-Now (cheapest)
-        var auctionItems = bag.Values
-            .Where(i => i.BuyingOptions.Any(x => x.Equals("AUCTION", StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(i => i.Total)                              // price first
-            .ThenBy(i => i.EndTimeUtc ?? DateTime.MaxValue);    // tie-breaker: ends sooner
-
-        var buyNowItems = bag.Values
-            .Where(i => i.BuyingOptions.Any(x => x.Equals("FIXED_PRICE", StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(i => i.Total);
-
-        var ordered = auctionItems.Concat(buyNowItems).DistinctBy(i => i.ItemId ?? i.WebUrl).Take(maxResultsOut).ToList();
-
-        var rows = ordered.Select(i => new EbayRenderer.Row(
-            Title: i.Title,
-            Url: i.WebUrl,
-            ImageUrl: i.ImageUrl,
-            Currency: i.Currency,
-            Total: i.Total,
-            IsAuction: i.BuyingOptions.Any(x => string.Equals(x, "AUCTION", StringComparison.OrdinalIgnoreCase)),
-            EndUtc: i.EndTimeUtc,
-            Shipping: i.Shipping
-        )).ToList();
+        var rows = bag.Values
+            .OrderByDescending(hit => hit.Auction)
+            .ThenBy(hit => hit.Item.Total)
+            .ThenBy(hit => hit.Auction ? hit.Item.EndTimeUtc : null)
+            .Take(maxResultsOut)
+            .Select(hit => new EbayRenderer.Row(
+                hit.Item.Title, hit.Item.WebUrl, hit.Item.ImageUrl, hit.Item.Currency,
+                hit.Item.Total, hit.Auction, hit.Item.EndTimeUtc, hit.Item.Shipping, hit.Album))
+            .ToList();
 
         var outDir = Path.Combine(outputDir, "ebay");
         Directory.CreateDirectory(outDir);

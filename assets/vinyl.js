@@ -9,7 +9,7 @@
     return {
       node, index, time,
       end: time ? Date.parse(time.dateTime) : Infinity,
-      title: (node.querySelector('h2') ?? node).textContent.toLowerCase(),
+      title: (node.querySelector('h2, .album') ?? node).textContent.toLowerCase(),
       price: Number(node.dataset.price),
     };
   });

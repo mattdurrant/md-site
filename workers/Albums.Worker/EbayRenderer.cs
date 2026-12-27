@@ -7,7 +7,21 @@ namespace Albums.Worker;
 public static class EbayRenderer
 {
     public sealed record Row(string Title, string Url, string? ImageUrl, string Currency,
-        decimal Total, bool IsAuction, DateTime? EndUtc, decimal? Shipping = null);
+        decimal Total, bool IsAuction, DateTime? EndUtc, decimal? Shipping = null, AlbumAggregate? Album = null);
+
+    private static string DiscogsUrl(AlbumAggregate album, bool uk)
+    {
+        var query = Uri.EscapeDataString(Program.VinylSearchTerm(album));
+        var filters = uk ? "&ships_from=United+Kingdom&currency=GBP" : "";
+        return $"https://www.discogs.com/sell/list?q={query}&format=Vinyl{filters}";
+    }
+
+    private static string Shops(bool wishlist) => $"""
+        <div class="shops">
+          <a href="./" {(wishlist ? "" : "aria-current=\"page\"")}>eBay listings</a>
+          <a href="searched-albums.html" {(wishlist ? "aria-current=\"page\"" : "")}>Discogs &amp; eBay by album</a>
+        </div>
+        """;
 
     private static StringBuilder Start(string title, string intro) => new($"""
         <!doctype html>
@@ -29,18 +43,27 @@ public static class EbayRenderer
 
     public static string RenderSearchList(IEnumerable<AlbumAggregate> albums)
     {
-        var page = Start("Albums searched", """The records I’m looking for on <a href="./">eBay</a>. Open an album on Spotify to listen.""");
+        var page = Start("Vinyl wishlist", "Search for vinyl from UK sellers or browse all Discogs listings worldwide. Select an album title to listen on Spotify.");
+        page.AppendLine(Shops(true));
         page.AppendLine("""
-            <div class="tools"><a href="./">← Vinyl to buy</a>
+            <div class="tools">
+              <output aria-live="polite"></output>
               <input hidden type="search" aria-label="Find an album or artist" placeholder="Find an album or artist">
             </div>
-            <output aria-live="polite"></output>
             <ol class="wanted">
             """);
         foreach (var a in albums)
         {
+            var ebay = "https://www.ebay.co.uk/sch/i.html?_nkw=" + Uri.EscapeDataString(Program.VinylSearchTerm(a) + " vinyl");
             page.AppendLine($"""
-                <li><a href="https://open.spotify.com/album/{E(a.AlbumId)}" target="_blank" rel="noopener">{E(a.AlbumName)} – {E(string.Join(", ", a.Artists))}</a></li>
+                <li><div class="wanted-row">
+                  <a class="album" href="https://open.spotify.com/album/{E(a.AlbumId)}" target="_blank" rel="noopener">{E(a.AlbumName)} – {E(string.Join(", ", a.Artists))}</a>
+                  <div class="markets">
+                    <a href="{E(DiscogsUrl(a, true))}" target="_blank" rel="noopener">Discogs UK ↗</a>
+                    <a href="{E(DiscogsUrl(a, false))}" target="_blank" rel="noopener">Discogs worldwide ↗</a>
+                    <a href="{E(ebay)}" target="_blank" rel="noopener">eBay UK ↗</a>
+                  </div>
+                </div></li>
                 """);
         }
         return Finish(page.AppendLine("</ol>"));
@@ -48,10 +71,11 @@ public static class EbayRenderer
 
     public static string Render(IReadOnlyList<Row> items, bool unavailable = false)
     {
-        var page = Start("Vinyl to buy", """I’m buying my favourite albums on vinyl. Here’s what turned up on eBay for <a href="searched-albums.html">the albums I’m after</a>.""");
+        var page = Start("Vinyl to buy", "I’m buying my favourite albums on vinyl. Browse eBay prices here or search Discogs for the records on my wishlist.");
+        page.AppendLine(Shops(false));
         if (items.Count == 0)
         {
-            page.AppendLine(unavailable ? "<p>Listings are temporarily unavailable.</p>" : "<p>No matching records this time. Check back later.</p>");
+            page.AppendLine(unavailable ? "<p>eBay listings are temporarily unavailable.</p>" : "<p>No matching eBay listings this time.</p>");
             return Finish(page);
         }
         page.AppendLine("""
@@ -100,8 +124,12 @@ public static class EbayRenderer
                       <strong>{Money(item.Total)}</strong> <small>{postage}</small>
                     </div>
                   </a>
-                </article>
                 """);
+            if (item.Album is { } album)
+                page.AppendLine($"""
+                    <a class="compare" href="{E(DiscogsUrl(album, true))}" target="_blank" rel="noopener">Search Discogs UK for {E(Program.VinylSearchTerm(album))} ↗</a>
+                    """);
+            page.AppendLine("</article>");
         }
         return Finish(page.AppendLine("</div>"));
     }

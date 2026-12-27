@@ -98,8 +98,21 @@ footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
 [data-kind=auction] .format { color: var(--rust); }
 .format time { display: inline-block; margin-left: .5em; color: #665f50; font-weight: 400; }
 .format .urgent { background: #f7d8bf; color: #873115; padding: 1px 6px; border-radius: 4px; }
+.shops, .markets, .wanted-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+.shops a { padding: 10px 0; text-decoration: none; font-weight: 700; }
+.shops [aria-current] { color: var(--rust); box-shadow: inset 0 -3px currentColor; }
+.compare { display: block; margin: -8px 0 22px; font-size: 14px; }
 .wanted { margin-top: 0; }
-.wanted li { padding: .7em 0; }
+.wanted li { padding: 1em 0; }
+.wanted-row { justify-content: space-between; }
+.wanted-row .album { flex: 1 1 260px; font-weight: 700; overflow-wrap: anywhere; }
+.markets { font-size: 14px; }
+.markets a { padding: 6px 0; }
+@media (max-width: 480px) {
+  .shops, .markets { gap: 4px 12px; font-size: 13px; }
+  .wanted { padding-left: 1.25em; }
+  .wanted .album { flex-basis: 100%; }
+}
 @media (max-width: 860px) {
   .listings { grid-template-columns: 1fr; }
   .listing { grid-template-columns: min(29%, 145px) minmax(0, 1fr); }
