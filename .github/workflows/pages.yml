@@ -18,9 +18,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
 
@@ -180,7 +180,7 @@ jobs:
         run: dotnet build "${{ steps.locate_feed.outputs.csproj }}" -c Release --no-restore
 
       - name: Restore last successful Goodreads shelf
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: .goodreads-cache
           key: goodreads-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -381,7 +381,7 @@ jobs:
 
       # ---------- Configure & Publish ----------
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Inspect out dir (sanity)
         shell: bash
@@ -398,7 +398,7 @@ jobs:
         run: echo "www.mattdurrant.com" > "${{ github.workspace }}/out/CNAME"
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ github.workspace }}/out
           name: github-pages
@@ -411,4 +411,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
