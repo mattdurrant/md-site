@@ -1,0 +1,74 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,650&display=swap');
+
+body {
+  --pine: #235844;
+  --rust: #b3441d;
+  --line: #d9cebb;
+  color: #282b22;
+  background: #faf5e9;
+  font: 16px/1.5 "DM Sans", sans-serif;
+  max-width: 1080px;
+  margin: auto;
+  padding: 0 6vw;
+}
+a, summary { color: var(--pine); text-underline-offset: .2em; }
+a:hover, summary:hover, span, b { color: var(--rust); }
+nav, .tools, .stats { display: flex; align-items: center; gap: 1em; }
+nav, .tools { border-bottom: 1px solid var(--line); padding: 22px 0; }
+nav { justify-content: space-between; font-weight: 700; }
+nav a, .info { text-decoration: none; }
+header { position: relative; padding: 5% 19% 4% 0; }
+header::after, .record {
+  content: "";
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #faf5e9 3%, #cf562a 3.5% 30%, transparent 31%),
+    repeating-radial-gradient(circle, #292a23 0 2px, #393a33 3px 4px);
+  box-shadow: 3px 5px 8px #52391926;
+}
+header::after { position: absolute; width: 15%; top: 50%; right: 0; transform: translateY(-50%); }
+h1, h2 { margin: 0; font: 650 min(7.6vw, 90px)/1.08 Fraunces, Georgia, serif; letter-spacing: -.05em; }
+header p { margin: .75em 0 0; font-size: clamp(16px, 1.7vw, 21px); }
+.tools { border-top: 1px solid var(--line); flex-wrap: wrap; }
+summary { cursor: pointer; font-weight: 700; }
+.years[open] { width: 100%; }
+.years div { display: flex; flex-wrap: wrap; gap: .65em 1.3em; margin-top: 1em; }
+input {
+  margin-left: auto;
+  border: 1px solid #998f7c;
+  background: #fffdf6;
+  padding: .6em 1em;
+  font: inherit;
+  border-radius: 2em;
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 42px 24px;
+  margin: 36px 0;
+}
+article { overflow-wrap: anywhere; }
+.info { display: block; }
+.cover, img { width: 100%; aspect-ratio: 1; display: block; }
+.cover { background: #eee4d1; box-shadow: 0 5px 10px #52391926; }
+.stats { margin: 1.25em 0 .55em; font: bold 14px monospace; color: #665f50; }
+strong { color: var(--pine); margin-left: auto; }
+h2 { font-size: clamp(21px, 2vw, 26px); letter-spacing: -.025em; color: #282b22; margin-bottom: .2em; }
+.info:hover h2 { color: var(--rust); }
+article details { margin-top: .8em; font-size: 15px; }
+ol { padding-left: 1.7em; }
+li { padding: .45em 0; border-top: 1px solid var(--line); }
+li span { white-space: nowrap; }
+footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
+@media (max-width: 950px) {
+  .shelf { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  header { padding-block: 32px; }
+  header::after { width: 17%; }
+  .shelf { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 30px 16px; }
+  input { box-sizing: border-box; width: 100%; }
+  .stats { gap: .5em; font-size: 13px; }
+  nav { font-size: 14px; }
+}

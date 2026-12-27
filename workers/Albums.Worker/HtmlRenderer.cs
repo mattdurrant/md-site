@@ -1,148 +1,110 @@
-﻿using MattSite.Core;
 using System.Text;
+using static MattSite.Core.Html;
 
 namespace Albums.Worker;
 
 public static class HtmlRenderer
 {
-    // NEW: optional navHtml lets us inject tiny link bars per page
-    public static string Render(IEnumerable<AlbumAggregate> albums, string title, string? navHtml = null)
+    public static string Render(IReadOnlyList<AlbumAggregate> albums, int[] years, int? year, bool unavailable)
     {
-        var sb = new StringBuilder();
-
-        // ---- <head> ----
-        sb.Append(@"<!doctype html><html lang=""en""><head><meta charset=""utf-8"">
-<meta name=""viewport"" content=""width=device-width, initial-scale=1"">
-<title>").Append(Html(title)).Append(@"</title>
-<link rel=""stylesheet"" type=""text/css"" href=""https://www.mattdurrant.com/styles.css"">
-<link rel=""stylesheet"" type=""text/css"" href=""https://www.mattdurrant.com/albums.css"">
-</head><body class=""albums-page"">");
-
-        // Header + optional subnav
-        sb.Append(@"<header>
-          <div class=""site-nav""><a href=""https://www.mattdurrant.com/"">← Home</a></div>
-          <h1>").Append(Html(title)).Append("</h1>");
-                       
-        if (!string.IsNullOrWhiteSpace(navHtml))
-            sb.Append(@"<nav class=""subnav"">").Append(navHtml).Append("</nav>");
-        sb.Append("</header><main>");
-
-        // ---- table layout (rank / album-info-with-tracks / cover) ----
-        sb.Append(@"<table class=""albums""><tbody>");
-
-        int rank = 1;
-        foreach (var a in albums)
+        var root = year.HasValue ? "../" : "./";
+        var period = year?.ToString() ?? "All time";
+        var sb = new StringBuilder($"""
+            <!doctype html>
+            <html lang="en-GB"><head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Favourite albums · {period} · Matt Durrant</title>
+              <link rel="stylesheet" href="{root}collection.css">
+            </head><body>
+            <nav><a href="/">← Matt Durrant</a><a href="/ebay/">Vinyl to buy ↗</a></nav>
+            <header>
+              <h1>Favourite albums<span>.</span></h1>
+              <p>Ranked using my track ratings on Spotify.</p>
+            </header>
+            <main>
+            <div class="tools">
+              <details class="years"><summary>{period}</summary>
+                <div><a href="{root}">All time</a>
+            """);
+        foreach (var y in years)
+            sb.AppendLine($"""<a href="{root}years/{y}.html">{y}</a>""");
+        sb.AppendLine("""
+              </div></details>
+            """);
+        if (albums.Count > 0)
         {
-            var albumUrl = OpenAlbumUrl(a.Uri);
-            var scorePercent = a.Percent.ToString("0"); // integer percent
-            sb.Append("<tr>");
-
-            // Col 1: rank + %
-            sb.Append("<td>")
-              .Append(@"<div class=""rank"">").Append(rank).Append(".</div>")
-              .Append(@"<div class=""score"">").Append(scorePercent).Append("%</div>")
-              .Append("</td>");
-
-            // Col 2: album/artist/year + linked track list with star glyphs
-            sb.Append("<td>");
-
-            // album title → spotify album
-            sb.Append(@"<a href=""").Append(albumUrl).Append(@""">")
-              .Append(Html(a.AlbumName)).Append("</a><br>");
-
-            // artists → your site (per-artist)
-            if (a.Artists.Count > 0)
-            {
-                for (int i = 0; i < a.Artists.Count; i++)
-                {
-                    var artist = a.Artists[i];
-                    var href = "https://www.mattdurrant.com/albums/artist/" + Slug(artist);
-                    sb.Append(@"<a href=""").Append(href).Append(@""">")
-                      .Append(Html(artist)).Append("</a>");
-                    if (i < a.Artists.Count - 1) sb.Append(", ");
-                }
-                sb.Append("<br>");
-            }
-
-            if (a.ReleaseYear is int year) sb.Append(year).Append("<br>");
-            sb.Append("<br>");
-
-            // Track links + stars (only if we populated a.Tracks for this album)
-            if (a.Tracks.Count > 0)
-            {
-                int i = 0;
-                foreach (var t in a.Tracks.OrderBy(t => t.Number))
-                {
-                    i++;
-                    sb.Append(@"<a href=""").Append(t.Url).Append(@""">")
-                      .Append(i).Append(". ").Append(Html(t.Name)).Append("</a>");
-
-                    if (t.Stars is int st)
-                        sb.Append(" ").Append(StarGlyphs(st));
-
-                    sb.Append("<br>");
-                }
-            }
-
-            sb.Append("</td>");
-
-            // Col 3: cover image → spotify album
-            sb.Append("<td>");
-            if (!string.IsNullOrWhiteSpace(a.ImageUrl))
-            {
-                sb.Append(@"<a href=""").Append(albumUrl).Append(@""">")
-                  .Append(@"<img class=""albumArt"" src=""").Append(a.ImageUrl).Append(@""" alt=""")
-                  .Append(Html(a.AlbumName)).Append(@""">")
-                  .Append("</a>");
-            }
-            sb.Append("</td>");
-
-            sb.Append("</tr>");
-            rank++;
+            sb.AppendLine($"""
+                <output aria-live="polite">{albums.Count} {(albums.Count == 1 ? "album" : "albums")}</output>
+                <input hidden type="search" placeholder="Find an album or artist" aria-label="Find an album or artist">
+                </div>
+                <div class="shelf">
+                """);
+            int rank = 0;
+            foreach (var album in albums) AppendAlbum(sb, album, ++rank);
+            sb.AppendLine("""
+                </div>
+                <script>
+                  const search = document.querySelector('input');
+                  const albums = document.querySelectorAll('article');
+                  search.hidden = false;
+                  search.addEventListener('input', () => {
+                    const query = search.value.trim().toLowerCase();
+                    let count = 0;
+                    for (const album of albums) {
+                      album.hidden = !album.querySelector('.info').textContent.toLowerCase().includes(query);
+                      if (!album.hidden) count++;
+                    }
+                    document.querySelector('output').textContent = count
+                      ? `${count} ${count === 1 ? 'album' : 'albums'}` : 'No matches';
+                  });
+                </script>
+                """);
         }
-
-        sb.Append("</tbody></table>");
-
-        // Footer: last updated (UTC)
-        var updated = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'");
-        sb.Append(@"</main><div class=""footer"">Last updated: ").Append(updated).Append("</div>");
-
-        sb.Append("</body></html>");
-        return sb.ToString();
-    }
-
-    // ---- helpers ----
-
-    private static string Html(string s) => s
-        .Replace("&", "&amp;")
-        .Replace("<", "&lt;")
-        .Replace(">", "&gt;")
-        .Replace("\"", "&quot;");
-
-    private static string Slug(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s.Trim().ToLowerInvariant())
+        else
         {
-            if (char.IsLetterOrDigit(ch)) sb.Append(ch);
-            else if (char.IsWhiteSpace(ch) || ch == '_' || ch == '-') sb.Append('-');
+            sb.AppendLine("</div><p>" + (unavailable
+                ? "I couldn’t refresh my Spotify rankings. Please check back later."
+                : "No albums ranked yet.") + "</p>");
         }
-        var slug = sb.ToString();
-        while (slug.Contains("--")) slug = slug.Replace("--", "-");
-        return slug.Trim('-');
+        return sb.AppendLine($"""
+            </main>
+            <footer>Updated {DateTime.UtcNow:d MMM yyyy} · <a href="https://github.com/mattdurrant/md-site/tree/main/workers/Albums.Worker">Source code</a></footer>
+            </body></html>
+            """).ToString();
     }
 
-    private static string OpenAlbumUrl(string uri)
+    private static void AppendAlbum(StringBuilder sb, AlbumAggregate album, int rank)
     {
-        const string prefix = "spotify:album:";
-        if (!string.IsNullOrWhiteSpace(uri) && uri.StartsWith(prefix, StringComparison.Ordinal))
-            return "https://open.spotify.com/album/" + uri[prefix.Length..];
-        return uri;
-    }
-
-    private static string StarGlyphs(int stars)
-    {
-        var s = Math.Clamp(stars, 0, 5);
-        return new string('★', s) + new string('☆', 5 - s);
+        var url = E(album.Uri.Replace("spotify:album:", "https://open.spotify.com/album/"));
+        var title = E(album.AlbumName);
+        var cover = string.IsNullOrWhiteSpace(album.ImageUrl)
+            ? """<span class="record"></span>"""
+            : $"""<img src="{E(album.ImageUrl)}" alt="" loading="lazy">""";
+        sb.AppendLine($"""
+            <article>
+              <a class="info" href="{url}">
+                <div class="cover">{cover}</div>
+                <div class="stats"><b>#{rank:00}</b> {album.ReleaseYear} <strong>{album.Percent:0}%</strong></div>
+                <h2>{title}</h2>
+                {E(string.Join(", ", album.Artists))}
+              </a>
+            """);
+        if (album.Tracks.Count > 0)
+        {
+            sb.AppendLine($"""<details><summary>Tracks ({album.Tracks.Count})</summary><ol>""");
+            foreach (var track in album.Tracks.OrderBy(t => t.Number))
+            {
+                sb.Append($"""<li><a href="{E(track.Url)}">{E(track.Name)}</a>""");
+                if (track.Stars is int rating)
+                {
+                    var stars = Math.Clamp(rating, 0, 5);
+                    sb.Append($""" <span aria-label="{stars} out of 5">{new string('★', stars)}{new string('☆', 5 - stars)}</span>""");
+                }
+                sb.AppendLine("</li>");
+            }
+            sb.AppendLine("</ol></details>");
+        }
+        sb.AppendLine("</article>");
     }
 }

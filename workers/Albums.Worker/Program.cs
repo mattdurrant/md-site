@@ -19,7 +19,6 @@ internal class Program
             var spotifyClientId = EnvReq("SPOTIFY_CLIENT_ID");
             var spotifyClientSecret = EnvReq("SPOTIFY_CLIENT_SECRET");
             var spotifyRefreshToken = EnvReq("SPOTIFY_REFRESH_TOKEN");
-            //var outputDir = EnvReq("OUTPUT_DIR");
             var topN = EnvInt("TOP_N", 250);
 
             // Star playlists: parse, normalize, validate
@@ -51,7 +50,7 @@ internal class Program
                 SpotifyClientId = spotifyClientId,
                 SpotifyClientSecret = spotifyClientSecret,
                 SpotifyRefreshToken = spotifyRefreshToken,
-                OutputDir = "out", // outputDir,
+                OutputDir = Path.GetFullPath(EnvOpt("OUTPUT_DIR") ?? "out"),
                 StarPlaylists = starPlaylistsNorm,
                 FillerPlaylistId = fillerId,
                 ExcludedPlaylistId = excludedId
@@ -319,28 +318,7 @@ internal class Program
                 }
             }
 
-            // --- render & write MAIN page ---
-            var title = $"Favourite {ranked.Count} albums";
-            var mainNav = BuildMainBlurbWithSource() + BuildYearLinksHtml(isMainPage: true);
-            var html = HtmlRenderer.Render(ranked, title, mainNav);
-            var outPath = Path.Combine(cfg.OutputDir, "index.html");
-            await File.WriteAllTextAsync(outPath, html, Encoding.UTF8);
-
-            // --- render & write YEAR pages (ensure 2000..current exist, even if empty) ---
-            var yearsDir = Path.Combine(cfg.OutputDir, "years");
-            Directory.CreateDirectory(yearsDir);
-
-            foreach (var y in GetRenderedYears())
-            {
-                if (!byYear.ContainsKey(y)) byYear[y] = new List<AlbumAggregate>();
-                var list = byYear[y];
-
-                var yTitle = $"Favourite {list.Count} albums of {y}";
-                var yNav = BuildYearLinksHtml(isMainPage: false);
-                var yHtml = HtmlRenderer.Render(list, yTitle, yNav);
-                var yPath = Path.Combine(yearsDir, $"{y}.html");
-                await File.WriteAllTextAsync(yPath, yHtml, Encoding.UTF8);
-            }
+            await WriteAlbumPagesAsync(cfg.OutputDir, ranked, byYear);
 
             // ===================== eBay: remove purchased THEN take 250 =====================
             var ebayLimit = EnvIntOpt("EBAY_ALBUM_LIMIT") ?? 250;
@@ -369,7 +347,6 @@ internal class Program
             // --- persist cache for next run ---
             await SaveAlbumCacheAsync(albumCache, cfg.OutputDir);
 
-            Console.WriteLine($"✅ Wrote {outPath} and {byYear.Count} year pages to {yearsDir}");
             return 0;
         }
         catch (Exception ex)
@@ -386,21 +363,21 @@ internal class Program
            .ThenByDescending(a => a.Count)
            .ThenBy(a => a.AlbumName);
 
-    // ---------- HTML nav helpers ----------
-    private static string BuildYearLinksHtml(bool isMainPage)
+    private static async Task WriteAlbumPagesAsync(string dir, List<AlbumAggregate> ranked,
+        Dictionary<int, List<AlbumAggregate>> byYear, bool unavailable = false)
     {
-        var prefix = isMainPage ? "./years/" : "./";
-        var allTimeHref = isMainPage ? "./" : "../";
-
-        var sb = new StringBuilder();
-        sb.Append($@"<div class=""blurb""><a href=""/"">← Home</a></div>");
-        sb.Append($@"<a href=""{allTimeHref}"">All Time</a>");
-        foreach (var y in GetRenderedYears())
+        var yearsDir = Path.Combine(dir, "years");
+        Directory.CreateDirectory(yearsDir);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "collection.css"), Path.Combine(dir, "collection.css"), true);
+        var years = GetRenderedYears().ToArray();
+        await File.WriteAllTextAsync(Path.Combine(dir, "index.html"),
+            HtmlRenderer.Render(ranked, years, null, unavailable));
+        foreach (var year in years)
         {
-            sb.Append(" || ");
-            sb.Append($@"<a href=""{prefix}{y}.html"">{y}</a>");
+            await File.WriteAllTextAsync(Path.Combine(yearsDir, $"{year}.html"),
+                HtmlRenderer.Render(byYear.GetValueOrDefault(year) ?? [], years, year, unavailable));
         }
-        return $@"<div class=""year-links"">{sb}</div>";
+        Console.WriteLine($"Wrote {ranked.Count} albums and {years.Length} year pages to {dir}");
     }
 
     private static IEnumerable<int> GetRenderedYears()
@@ -408,9 +385,6 @@ internal class Program
         for (int y = DateTime.UtcNow.Year; y >= 2000; y--)
             yield return y;
     }
-
-    private static string BuildMainBlurbWithSource() =>
-        @"<div class=""blurb"">My favourite albums as determined by my Spotify account (<a href=""https://github.com/mattdurrant/FavouriteAlbums.Worker"">source code</a>).</div>";
 
     private static string NormalizeAlbumTitle(string album)
     {
@@ -595,25 +569,7 @@ internal class Program
 
     private static async Task WriteEmptyOutputsAsync(string albumsOutputDir, string ebayOutputDir)
     {
-        Directory.CreateDirectory(albumsOutputDir);
-
-        var title = "Favourite 0 albums";
-        var mainNav = BuildMainBlurbWithSource() + BuildYearLinksHtml(isMainPage: true);
-        await File.WriteAllTextAsync(
-            Path.Combine(albumsOutputDir, "index.html"),
-            HtmlRenderer.Render(Array.Empty<AlbumAggregate>(), title, mainNav),
-            Encoding.UTF8);
-
-        var yearsDir = Path.Combine(albumsOutputDir, "years");
-        Directory.CreateDirectory(yearsDir);
-        var yearNav = BuildYearLinksHtml(isMainPage: false);
-        foreach (var y in GetRenderedYears())
-        {
-            await File.WriteAllTextAsync(
-                Path.Combine(yearsDir, $"{y}.html"),
-                HtmlRenderer.Render(Array.Empty<AlbumAggregate>(), $"Favourite 0 albums of {y}", yearNav),
-                Encoding.UTF8);
-        }
+        await WriteAlbumPagesAsync(albumsOutputDir, [], [], unavailable: true);
 
         await WriteEbayAlbumSearchListAsync(Array.Empty<AlbumAggregate>(), ebayOutputDir);
 
