@@ -49,13 +49,18 @@ public static class Tmdb
                     });
                 }
 
+                if ((int)resp.StatusCode < 500)
+                {
+                    Console.WriteLine($"  TMDB returned HTTP {(int)resp.StatusCode}.");
+                    return default;
+                }
                 Console.WriteLine($"  [HTTP {((int)resp.StatusCode)}] Backing off {delay} ms…");
                 await Task.Delay(delay);
                 delay = Math.Min(delay * 2, 8000);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"  [NetErr] {ex.Message}. Backing off {delay} ms…");
+                Console.WriteLine($"  [NetErr] {ex.GetType().Name}. Backing off {delay} ms…");
                 await Task.Delay(delay);
                 delay = Math.Min(delay * 2, 8000);
             }

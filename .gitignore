@@ -6,6 +6,10 @@
 # dotenv files
 .env
 
+# Raw Strava account exports contain private activity data.
+activities.csv
+export_*.zip
+
 # User-specific files
 *.rsuser
 *.suo

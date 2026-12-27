@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The Sequel Committee · Matt Durrant</title>
-  <link rel="stylesheet" href="../journal.css">
+  <link rel="stylesheet" href="journal.css">
+  <link rel="stylesheet" href="films.css">
 </head>
 <body>
   <nav><a href="/">← Matt Durrant</a><span>Films</span></nav>
@@ -20,12 +21,43 @@
         </g>
       </svg>
     </header>
-    <section>
-      <h2>Should they have stopped at the first one?</h2>
-      <p>I’m a member of the Sequel Committee. We look at film series and ask whether every instalment is worth watching.</p>
-      <p>For a series to earn our approval, every film needs a score of at least <strong>70%</strong>. One disappointing sequel can sink the lot.</p>
-    </section>
-    <p><a href="https://github.com/mattdurrant/TheSequelCommittee">See how the scores are calculated ↗</a></p>
+    <h2>Should they have stopped at the first one?</h2>
+    <p>For a series to earn our approval, every film needs a TMDB score of at least <strong>70%</strong>. One disappointing sequel can sink the lot.</p>
+    <div class="tools">
+      <output aria-live="polite"><!-- totals --></output>
+      <input hidden type="search" placeholder="Find a film or series" aria-label="Find a film or series">
+      <select hidden aria-label="Committee verdict">
+        <option value="">All verdicts</option>
+        <option value="yes">Approved</option>
+        <option value="no">Denied</option>
+      </select>
+    </div>
+    <div class="series"><!-- collections --></div>
+    <footer>This product uses the <a href="https://www.themoviedb.org/">TMDB</a> API but is not endorsed or certified by TMDB.</footer>
   </main>
+  <script>
+    const search = document.querySelector('input');
+    const verdict = document.querySelector('select');
+    const cards = document.querySelectorAll('.series a');
+    search.hidden = verdict.hidden = false;
+    function filter() {
+      const query = search.value.trim().toLowerCase();
+      let count = 0, approved = 0;
+      for (const card of cards) {
+        card.hidden = (verdict.value !== '' && card.dataset.approved !== verdict.value)
+          || !card.dataset.titles.includes(query);
+        if (!card.hidden) {
+          count++;
+          if (card.dataset.approved === 'yes') approved++;
+        }
+      }
+      document.querySelector('output').textContent = count
+        ? `${count} ${count === 1 ? 'collection' : 'collections'} · ${approved} approved`
+        : 'No matches';
+    }
+    search.addEventListener('input', filter);
+    verdict.addEventListener('change', filter);
+    filter();
+  </script>
 </body>
 </html>

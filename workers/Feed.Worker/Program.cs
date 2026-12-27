@@ -48,7 +48,6 @@ internal class Program
             var outDir = Path.Combine(outputBase);
             Directory.CreateDirectory(outDir);
 
-            var wantStrava = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRAVA_REFRESH_TOKEN"));
             var wantPhotos = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DROPBOX_REFRESH_TOKEN"));
             var wantBooks = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GOODREADS_RSS_URL"));
             var dropboxFolder = Environment.GetEnvironmentVariable("DROPBOX_PHOTOS_FOLDER") ?? "/Public/Photos";
@@ -56,23 +55,11 @@ internal class Program
             var items = new List<FeedItem>();
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
 
-            // Running (Strava)
-            if (wantStrava)
-            {
-                try
-                {
-                    var access = await StravaAccessToken(http);
-                    var acts = await StravaApi.GetRecentActivitiesAsync(http, access, perPage: 30, page: 1);
-                    foreach (var a in acts.Take(10))
-                    {
-                        var when = StravaApi.ToUk(a.StartDateLocal);
-                        var url = StravaApi.ActivityUrl(a.Id);
-                        var name = string.IsNullOrWhiteSpace(a.Name) ? (a.SportType ?? "Activity") : a.Name;
-                        items.Add(new FeedItem(when, url, Html.E(name), "run"));
-                    }
-                }
-                catch (Exception ex) { Console.WriteLine($"Running skipped: {ex.Message}"); }
-            }
+            var log = await RunLog.LoadAsync(http);
+            if (!log.Archived)
+                foreach (var run in log.Runs.Take(10))
+                    items.Add(new FeedItem(run.Date, $"/fitness/#day-{run.Date:yyyy-MM-dd}",
+                        $"{run.Distance} in {run.Duration}", "run"));
 
             // Photos (Dropbox)
             if (wantPhotos)
@@ -177,7 +164,7 @@ internal class Program
             foreach (var item in day.Where(f => f.Source != "photo"))
             {
                 html.AppendLine($"""
-                    <p><small>Fitness</small> <a href="{E(item.Url)}" target="_blank" rel="noopener">{item.LinkText}</a></p>
+                    <p><small>Running</small> <a href="{E(item.Url)}">{item.LinkText}</a></p>
                     """);
             }
             html.AppendLine("</div></section>");
@@ -191,14 +178,6 @@ internal class Program
             </footer>
             </body></html>
             """).ToString();
-    }
-
-    private static async Task<string> StravaAccessToken(HttpClient http)
-    {
-        var id = EnvReq("STRAVA_CLIENT_ID");
-        var sec = EnvReq("STRAVA_CLIENT_SECRET");
-        var rt = EnvReq("STRAVA_REFRESH_TOKEN");
-        return await StravaApi.GetAccessTokenAsync(http, id, sec, rt);
     }
 
     private static async Task<string> DropboxAccessToken(HttpClient http)

@@ -28,6 +28,19 @@ internal class Program
             var franchises = new Dictionary<int, FranchiseAgg>();
             var members = new List<MemberRow>();
 
+            if (args.Contains("site"))
+            {
+                members = await Catalogue.LoadAsync(membersCsv, opt);
+                foreach (var group in members.GroupBy(m => m.CollectionId))
+                    franchises[group.Key] = new FranchiseAgg { CollectionId = group.Key, Name = group.First().CollectionName };
+                var released = members.Where(m => !Utils.IsFutureRelease(m.ReleaseDate)).ToList();
+                Rescore(franchises, released);
+                if (!franchises.Values.Any(f => f.MovieCount >= opt.MinMovies))
+                    throw new InvalidDataException("No film collections to publish.");
+                await WriteHtmlAsync(franchises, released, runsCsv, opt);
+                return 0;
+            }
+
             // Snapshot BEFORE (for changes)
             var beforeMembers = LoadMembersSafe(membersCsv);
 

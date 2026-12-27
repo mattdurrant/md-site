@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.14.36414.22
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheSequelCommittee", "TheSequelCommittee.csproj", "{90412E9D-6309-4F85-A19A-1DB6762411E6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheSequelCommittee.Worker", "TheSequelCommittee.Worker.csproj", "{90412E9D-6309-4F85-A19A-1DB6762411E6}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

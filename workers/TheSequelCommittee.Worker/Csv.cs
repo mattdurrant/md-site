@@ -169,31 +169,15 @@ public static class Csv
         string? line; int row = 0;
         while ((line = sr.ReadLine()) is not null)
         {
-            var cols = ParseCsvLine(line);
-            while (UnclosedQuotesCount(line) % 2 == 1)
+            // Paired quotes (including escaped quotes) stay on the current row.
+            while (line.Count(c => c == '"') % 2 == 1)
             {
                 var next = sr.ReadLine();
                 if (next is null) break;
                 line += "\n" + next;
-                cols = ParseCsvLine(line);
             }
-            yield return (row++, cols);
+            yield return (row++, ParseCsvLine(line));
         }
-    }
-
-    private static int UnclosedQuotesCount(string s)
-    {
-        int cnt = 0; bool inQuote = false;
-        for (int i = 0; i < s.Length; i++)
-        {
-            if (s[i] == '"')
-            {
-                if (i + 1 < s.Length && s[i + 1] == '"') { i++; continue; }
-                inQuote = !inQuote;
-                if (inQuote) cnt++;
-            }
-        }
-        return cnt;
     }
 
     private static List<string> ParseCsvLine(string s)
