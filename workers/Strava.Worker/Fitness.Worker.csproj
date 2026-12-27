@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="runs.csv" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\core\MattSite.Core\MattSite.Core.csproj" />
   </ItemGroup>
 

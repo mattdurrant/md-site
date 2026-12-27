@@ -36,14 +36,14 @@ public static class StravaApi
             })
         };
 
-        var res = await http.SendAsync(req);
+        using var res = await http.SendAsync(req);
         var body = await res.Content.ReadAsStringAsync();
         if (!res.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Strava token refresh failed: {(int)res.StatusCode} {res.ReasonPhrase}\n{body}");
+            throw new InvalidOperationException($"Strava token refresh failed: {(int)res.StatusCode} {res.ReasonPhrase}");
 
         using var doc = JsonDocument.Parse(body);
         if (!doc.RootElement.TryGetProperty("access_token", out var tok))
-            throw new InvalidOperationException($"Strava token response missing access_token.\n{body}");
+            throw new InvalidOperationException("Strava token response missing access_token.");
         return tok.GetString()!;
     }
 
@@ -52,10 +52,12 @@ public static class StravaApi
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://www.strava.com/api/v3/athlete/activities?per_page={perPage}&page={page}");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-        var res = await http.SendAsync(req);
+        using var res = await http.SendAsync(req);
         var json = await res.Content.ReadAsStringAsync();
+        if (res.StatusCode == System.Net.HttpStatusCode.Forbidden && json.Contains("\"Inactive\""))
+            throw new InvalidOperationException("Strava application inactive (403). Check the app owner's subscription and https://www.strava.com/settings/api.");
         if (!res.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Strava activities failed: {(int)res.StatusCode} {res.ReasonPhrase}\n{json}");
+            throw new InvalidOperationException($"Strava activities failed: {(int)res.StatusCode} {res.ReasonPhrase}");
 
         var list = System.Text.Json.JsonSerializer.Deserialize<List<Activity>>(json, Json) ?? new();
         return list;
