@@ -378,6 +378,12 @@ jobs:
           mkdir -p "${{ github.workspace }}/out"
           cp -v assets/styles.css "${{ github.workspace }}/out/styles.css" || true
           cp -v assets/albums.css "${{ github.workspace }}/out/albums.css" || true
+          cp assets/journal.css out/journal.css
+          # Provide the introduction while the film report generator is disabled.
+          if [ ! -s out/thesequelcommittee/index.html ]; then
+            mkdir -p out/thesequelcommittee
+            cp assets/films.html out/thesequelcommittee/index.html
+          fi
 
       # ---------- Configure & Publish ----------
       - name: Configure Pages

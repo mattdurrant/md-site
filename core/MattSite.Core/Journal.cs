@@ -1,0 +1,26 @@
+namespace MattSite.Core;
+
+public static class Journal
+{
+    public static string Page(string title, string count, string illustration, string content) => $"""
+        <!doctype html>
+        <html lang="en-GB">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>{Html.E(title)} · Matt Durrant</title>
+          <link rel="stylesheet" href="../journal.css">
+        </head>
+        <body>
+          <nav><a href="/">← Matt Durrant</a><span>{Html.E(count)}</span></nav>
+          <main>
+            <header>
+              <h1>{Html.E(title)}<span>.</span></h1>
+              <svg viewBox="0 0 120 100" width="120" aria-hidden="true">{illustration}</svg>
+            </header>
+            {content}
+          </main>
+        </body>
+        </html>
+        """;
+}

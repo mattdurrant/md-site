@@ -9,7 +9,7 @@ namespace MattSite.Core;
 
 public static class GoodreadsShelf
 {
-    public sealed record Book(string Title, string Author, string Link, int Rating)
+    public sealed record Book(string Title, string Author, string Link, int Rating, string? Cover = null)
     {
         public string ToHtml()
         {
@@ -67,7 +67,7 @@ public static class GoodreadsShelf
             {
                 // Widget IDs are cache keys at Goodreads. Refresh once per site build.
                 var widgetId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                using var request = new HttpRequestMessage(HttpMethod.Get, $"{url}&widget_id={widgetId}");
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"{url}&cover_size=medium&widget_id={widgetId}");
                 request.Headers.UserAgent.ParseAdd("MattDurrantSite/1.0 (+https://mattdurrant.com/books/)");
                 using var response = await http.SendAsync(request, ct);
                 response.EnsureSuccessStatusCode();
@@ -111,15 +111,19 @@ public static class GoodreadsShelf
             var title = Field("gr_custom_title_")?.Descendants("a").FirstOrDefault();
             var author = Field("gr_custom_author_")?.Descendants("a").FirstOrDefault();
             var cover = Field("gr_custom_book_container_")?.Descendants("img").FirstOrDefault();
-            var bookId = Regex.Match(cover?.GetAttributeValue("src", "") ?? "", @"/(\d+)\.(?:_|jpg|png)");
+            var image = WebUtility.HtmlDecode(cover?.GetAttributeValue("src", "") ?? "");
+            var bookId = Regex.Match(image, @"/(\d+)\.(?:_|jpg|png)");
             var reviewId = Regex.Match(title?.GetAttributeValue("href", "") ?? "", @"/review/show/(\d+)");
             if (title == null || (!bookId.Success && !reviewId.Success)) continue;
             var link = bookId.Success ? $"https://www.goodreads.com/book/show/{bookId.Groups[1].Value}"
                 : $"https://www.goodreads.com/review/show/{reviewId.Groups[1].Value}";
             var rating = Field("gr_custom_rating_")?.Descendants("img")
                 .Count(n => n.GetAttributeValue("src", "").Contains("_star_active.")) ?? 0;
+            var coverUrl = Uri.TryCreate(image, UriKind.Absolute, out var uri)
+                && uri.Scheme == "https" && uri.Host.EndsWith(".gr-assets.com", StringComparison.Ordinal)
+                ? image : null;
             books.Add(new Book(WebUtility.HtmlDecode(title.InnerText.Trim()),
-                WebUtility.HtmlDecode(author?.InnerText.Trim() ?? ""), link, Math.Min(5, rating)));
+                WebUtility.HtmlDecode(author?.InnerText.Trim() ?? ""), link, Math.Min(5, rating), coverUrl));
         }
         return books;
     }
