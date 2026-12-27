@@ -179,6 +179,13 @@ jobs:
         shell: bash
         run: dotnet build "${{ steps.locate_feed.outputs.csproj }}" -c Release --no-restore
 
+      - name: Restore last successful Goodreads shelf
+        uses: actions/cache@v4
+        with:
+          path: .goodreads-cache
+          key: goodreads-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: goodreads-v1-
+
       - name: Run Feed worker (writes /out/index.html)
         shell: bash
         working-directory: ${{ steps.locate_feed.outputs.projdir }}
@@ -192,6 +199,7 @@ jobs:
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
           DROPBOX_PHOTOS_FOLDER: /Public/Photos
           GOODREADS_RSS_URL: ${{ secrets.GOODREADS_RSS_URL }}
+          GOODREADS_CACHE_DIR: ${{ github.workspace }}/.goodreads-cache
         run: dotnet run -c Release
 
       # ---------- Albums ----------
@@ -360,6 +368,7 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/out
           GOODREADS_RSS_URL: ${{ secrets.GOODREADS_RSS_URL }}
+          GOODREADS_CACHE_DIR: ${{ github.workspace }}/.goodreads-cache
         run: dotnet run -c Release
 
       # ---------- Copy static assets ----------

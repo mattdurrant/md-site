@@ -6,7 +6,7 @@ namespace Feed.Worker;
 
 internal class Program
 {
-    private record FeedItem(DateTime When, string Url, string LinkText, string Source, string? ThumbUrl = null, string? StarsHtml = null);
+    private record FeedItem(DateTime When, string Url, string LinkText, string Source, string? ThumbUrl = null);
 
     private const string IntroHtml = """
 <!doctype html>
@@ -100,7 +100,8 @@ internal class Program
                 catch (Exception ex) { Console.WriteLine($"Photos skipped: {ex.Message}"); }
             }
 
-            // Books (Goodreads)
+            // The shelf widget supplies reading order but no completion dates.
+            List<GoodreadsShelf.Book> books = [];
             if (wantBooks)
             {
                 try
@@ -108,27 +109,7 @@ internal class Program
                     var rss = Environment.GetEnvironmentVariable("GOODREADS_RSS_URL");
                     if (!string.IsNullOrWhiteSpace(rss))
                     {
-                        var books = await GoodreadsRss.FetchAsync(http, rss!);
-                        foreach (var b in books
-                                 .OrderByDescending(x => x.UserReadAt ?? x.PubDate ?? DateTime.MinValue)
-                                 .Take(10))
-                        {
-                            var when = b.UserReadAt ?? b.PubDate ?? DateTime.MinValue;
-                            var title = Html.E(b.Title);
-                            var author = Html.E(b.Author);
-                            var link = string.IsNullOrWhiteSpace(b.Link) ? "#" : b.Link!;
-                            var label = string.IsNullOrWhiteSpace(author) ? title : $"{title} – {author}";
-                            var stars = StarString(ParseRating(b.UserRating));
-
-                            items.Add(new FeedItem(
-                                When: when,
-                                Url: link,
-                                LinkText: label,       // no "Book:" prefix
-                                Source: "book",
-                                ThumbUrl: null,
-                                StarsHtml: $@"<span class=""stars"">{stars}</span>"
-                            ));
-                        }
+                        books = (await GoodreadsShelf.FetchAsync(http, rss)).Books;
                     }
                 }
                 catch (Exception ex) { Console.WriteLine($"Books skipped: {ex.Message}"); }
@@ -141,7 +122,7 @@ internal class Program
                 .ToList();
 
             File.Copy(Path.Combine(AppContext.BaseDirectory, "home.css"), Path.Combine(outDir, "home.css"), true);
-            await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(feed));
+            await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(feed, books));
 
 
             Console.WriteLine($"Feed: wrote {Path.Combine(outDir, "index.html")} ({feed.Count} items).");
@@ -154,7 +135,7 @@ internal class Program
         }
     }
 
-    private static string Render(List<FeedItem> feed)
+    private static string Render(List<FeedItem> feed, List<GoodreadsShelf.Book> books)
     {
         var html = new StringBuilder(IntroHtml);
         html.AppendLine($"<!-- FEED_BUILD {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z -->");
@@ -170,7 +151,13 @@ internal class Program
         }
         html.AppendLine("</header>");
         var days = feed.Where(f => f != featured).GroupBy(f => f.When.Date).ToList();
-        if (days.Count > 0) html.AppendLine("<h2>Lately</h2>");
+        if (days.Count > 0 || books.Count > 0) html.AppendLine("<h2>Lately</h2>");
+        if (books.Count > 0)
+        {
+            html.AppendLine("""<section><h3><a href="/books/">Books →</a></h3><div>""");
+            foreach (var book in books.Take(3)) html.AppendLine($"<p>{book.ToHtml()}</p>");
+            html.AppendLine("</div></section>");
+        }
         foreach (var day in days)
         {
             html.AppendLine($"""<section><h3><time datetime="{day.Key:yyyy-MM-dd}">{day.Key:d MMM yyyy}</time></h3><div>""");
@@ -189,9 +176,8 @@ internal class Program
             }
             foreach (var item in day.Where(f => f.Source != "photo"))
             {
-                var category = item.Source == "book" ? "Books" : "Fitness";
                 html.AppendLine($"""
-                    <p><small>{category}</small> <a href="{E(item.Url)}" target="_blank" rel="noopener">{item.LinkText}</a> {item.StarsHtml}</p>
+                    <p><small>Fitness</small> <a href="{E(item.Url)}" target="_blank" rel="noopener">{item.LinkText}</a></p>
                     """);
             }
             html.AppendLine("</div></section>");
@@ -205,16 +191,6 @@ internal class Program
             </footer>
             </body></html>
             """).ToString();
-    }
-
-    private static int ParseRating(string userRating)
-        => int.TryParse(userRating, out var r) ? Math.Clamp(r, 0, 5) : 0;
-
-    private static string StarString(int rating)
-    {
-        var sb = new StringBuilder(5);
-        for (int i = 0; i < 5; i++) sb.Append(i < rating ? '★' : '☆');
-        return sb.ToString();
     }
 
     private static async Task<string> StravaAccessToken(HttpClient http)
