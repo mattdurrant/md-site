@@ -14,8 +14,41 @@ public static class DropboxApi
         long Size,
         DateTime ClientModified,
         string LinkUrl,   // preview link
-        string RawUrl     // direct/raw for <img src=>
+        string RawUrl,
+        string Revision = ""
     );
+
+    // Both workers publish into the same site root. A Dropbox revision changes
+    // whenever a file is edited, even if its name and timestamp stay the same.
+    public static async Task<string?> SavePreviewAsync(HttpClient http, string access, DbxFile photo, string siteRoot)
+    {
+        var key = System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes($"{photo.Id}:{photo.Revision}:{photo.ClientModified.Ticks}:{photo.Size}"));
+        var relative = $"photos/previews/{Convert.ToHexString(key)}.jpg";
+        var path = Path.Combine(siteRoot, relative);
+        if (File.Exists(path)) return relative;
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://content.dropboxapi.com/2/files/get_thumbnail_v2");
+            request.Headers.Authorization = new("Bearer", access);
+            request.Headers.Add("Dropbox-API-Arg",
+                $$"""{"resource":{".tag":"path","path":{{JsonSerializer.Serialize(photo.Id)}}},"size":"w1024h768","format":"jpeg"}""");
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            if (bytes.Length < 3 || bytes[0] != 0xff || bytes[1] != 0xd8)
+                throw new HttpRequestException("Expected a JPEG from Dropbox.");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, bytes);
+            return relative;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Console.WriteLine($"Preview unavailable for {photo.Name}: {ex.Message}");
+            return null;
+        }
+    }
 
     public static async Task<string> GetAccessTokenAsync(HttpClient http, string appKey, string appSecret, string refreshToken)
     {
@@ -157,7 +190,8 @@ public static class DropboxApi
                     Size: size,
                     ClientModified: clientMod,
                     LinkUrl: link,
-                    RawUrl: ToRaw(link)
+                    RawUrl: ToRaw(link),
+                    Revision: it.GetProperty("rev").GetString() ?? ""
                 );
             }
         } while (cursor is not null);

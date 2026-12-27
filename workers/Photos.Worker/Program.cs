@@ -31,30 +31,15 @@ internal class Program
             // newest first
             var rows = files.OrderByDescending(f => f.ClientModified).ToList();
 
-            var body = new StringBuilder();
-            body.Append(@"
-<style>
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
-.card{border-radius:12px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.08);background:#fff}
-.thumb{width:100%;height:180px;object-fit:cover;display:block}
-.cap{font-size:.9em;color:#555;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-</style>
-<div class=""grid"">");
-
-            foreach (var r in rows)
+            var gallery = new List<Photo>();
+            foreach (var file in rows)
             {
-                var alt = Html.E(r.Name);
-                body.Append($@"<a class=""card"" href=""{r.LinkUrl}"" target=""_blank"" rel=""noopener"">");
-                body.Append($@"<img class=""thumb"" src=""{r.RawUrl}"" alt=""{alt}"" loading=""lazy"">");
-                body.Append($@"<div class=""cap"">{alt}</div>");
-                body.Append("</a>");
+                var preview = await DropboxApi.SavePreviewAsync(http, access, file, outputBase);
+                gallery.Add(new Photo(file.ClientModified, file.LinkUrl, preview is null ? null : "previews/" + Path.GetFileName(preview)));
             }
-
-            body.Append("</div>");
-
-            var html = Html.Page("Photos", body.ToString(), navHtml: Html.BackHomeNav(), showTitle: true);
-
-            await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), html, Encoding.UTF8);
+            foreach (var asset in new[] { "photos.css", "photos.js" })
+                File.Copy(Path.Combine(AppContext.BaseDirectory, asset), Path.Combine(outDir, asset), true);
+            await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(gallery));
 
             Console.WriteLine($"Photos: wrote {Path.Combine(outDir, "index.html")} ({rows.Count} images).");
             return 0;
@@ -64,6 +49,63 @@ internal class Program
             Console.Error.WriteLine("❌ " + ex.Message);
             return 1;
         }
+    }
+
+    internal record Photo(DateTime Date, string Original, string? Preview);
+
+    internal static string Render(List<Photo> photos)
+    {
+        var page = new StringBuilder($"""
+            <!doctype html>
+            <html lang="en-GB"><head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Photos · Matt Durrant</title>
+              <link rel="stylesheet" href="photos.css">
+              <script defer src="photos.js"></script>
+            </head><body>
+            <nav><a href="/">← Matt Durrant</a><span>{photos.Count} {(photos.Count == 1 ? "photo" : "photos")}</span></nav>
+            <main>
+              <header><h1>Photos<span>.</span></h1>
+                <svg width="110" viewBox="0 0 110 80" aria-hidden="true">
+                  <path fill="#285442" d="M9 16h25l7-12h28l7 12h25q6 0 6 6v49q0 6-6 6H9q-6 0-6-6V22q0-6 6-6"/>
+                  <path fill="#cf562a" d="M3 34h104v28H3z"/>
+                  <circle cx="55" cy="45" r="25" fill="#faf5e9"/>
+                  <circle cx="55" cy="45" r="20" fill="#282b22"/>
+                  <circle cx="55" cy="45" r="12" fill="#486759"/>
+                  <circle cx="49" cy="39" r="4" fill="#fff"/>
+                  <rect x="84" y="21" width="15" height="7" rx="2" fill="#faf5e9"/>
+                </svg>
+              </header>
+            """);
+        if (photos.Count == 0) page.AppendLine("<p>No photographs yet.</p>");
+        int index = 0;
+        foreach (var group in photos.GroupBy(p => new { p.Date.Year, p.Date.Month }))
+        {
+            page.AppendLine($"""<section><h2>{group.First().Date:MMMM yyyy}</h2><div class="grid">""");
+            foreach (var photo in group)
+            {
+                var label = $"Photo {++index} · {photo.Date:d MMM yyyy}";
+                var content = photo.Preview is null
+                    ? $"Open original ↗<br>{label}"
+                    : $"""<img src="{Html.E(photo.Preview)}" alt="{label}" loading="{(index <= 4 ? "eager" : "lazy")}" decoding="async">""";
+                page.AppendLine($"""<a href="{Html.E(photo.Original)}" target="_blank" rel="noopener">{content}</a>""");
+            }
+            page.AppendLine("</div></section>");
+        }
+        return page.AppendLine("""
+            </main>
+            <dialog aria-label="Photo viewer">
+              <div class="bar"><output aria-live="polite"></output><button type="button" aria-label="Close">×</button></div>
+              <img alt="">
+              <div class="bar">
+                <button type="button" aria-label="Previous photo">←</button>
+                <a target="_blank" rel="noopener">Open original ↗</a>
+                <button type="button" aria-label="Next photo">→</button>
+              </div>
+            </dialog>
+            </body></html>
+            """).ToString();
     }
 
     private static string Env(string name)

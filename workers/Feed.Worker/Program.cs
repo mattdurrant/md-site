@@ -86,7 +86,8 @@ internal class Program
 
                     foreach (var p in photos.OrderByDescending(x => x.ClientModified).Take(10))
                     {
-                        var preview = await PhotoPreview(http, access, p, outDir, items.Count);
+                        var preview = await DropboxApi.SavePreviewAsync(http, access, p, outDir);
+                        if (preview is null) continue;
                         items.Add(new FeedItem(
                             When: p.ClientModified,
                             Url: p.LinkUrl,           // used for click-through on the image
@@ -204,28 +205,6 @@ internal class Program
             </footer>
             </body></html>
             """).ToString();
-    }
-
-    // Camera originals can be tens of MB. Publish small JPEGs and keep links to the originals.
-    private static async Task<string> PhotoPreview(HttpClient http, string access, DropboxApi.DbxFile photo, string dir, int index)
-    {
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://content.dropboxapi.com/2/files/get_thumbnail_v2");
-            request.Headers.Authorization = new("Bearer", access);
-            request.Headers.Add("Dropbox-API-Arg",
-                $$"""{"resource":{".tag":"path","path":{{System.Text.Json.JsonSerializer.Serialize(photo.Id)}}},"size":"w1024h768","format":"jpeg"}""");
-            using var response = await http.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            var name = $"snapshot-{photo.ClientModified.Ticks}-{index}.jpg";
-            await File.WriteAllBytesAsync(Path.Combine(dir, name), await response.Content.ReadAsByteArrayAsync());
-            return name;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            Console.WriteLine($"Preview unavailable, using original: {ex.Message}");
-            return photo.RawUrl;
-        }
     }
 
     private static int ParseRating(string userRating)

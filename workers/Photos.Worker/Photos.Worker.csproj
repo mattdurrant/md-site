@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\core\MattSite.Core\MattSite.Core.csproj" />
+    <None Include="../../assets/photos.css;../../assets/photos.js" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

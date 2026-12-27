@@ -315,6 +315,13 @@ jobs:
           DROPBOX_PHOTOS_FOLDER: /Public/Photos
         run: dotnet run -c Release
 
+      - name: Verify published gallery files
+        shell: bash
+        run: |
+          test -s out/photos/index.html
+          test -s out/photos/photos.css
+          test -s out/photos/photos.js
+
       # ---------- Goodreads ----------
       - name: Locate Goodreads worker
         id: locate_goodreads

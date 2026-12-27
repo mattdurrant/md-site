@@ -1,0 +1,59 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&family=Fraunces:opsz,wght@9..144,650&display=swap');
+
+body {
+  margin: auto;
+  max-width: 1080px;
+  padding: 0 6vw 6vw;
+  background: #faf5e9;
+  color: #282b22;
+  font: 16px/1.5 "DM Sans", sans-serif;
+}
+nav, header, .bar { display: flex; align-items: center; justify-content: space-between; }
+nav { border-bottom: 1px solid #d9cebb; padding: 22px 0; font-weight: 700; }
+a { color: #235844; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: .25em; }
+span { color: #b3441d; }
+header { padding: clamp(28px, 4vw, 56px) 0; }
+svg { width: clamp(66px, 10vw, 115px); transform: rotate(7deg); }
+h1, h2 { margin: 0; font: 650 clamp(58px, 8vw, 90px)/1.08 Fraunces, Georgia, serif; letter-spacing: -.05em; }
+h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.03em; display: flex; align-items: center; gap: 20px; }
+h2::after { content: ""; flex: 1; height: 1px; background: #d9cebb; }
+section + section { margin-top: 3em; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 20px);
+  margin-top: 22px;
+}
+.grid a {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4/5;
+  background: #ede5d4;
+  text-align: center;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.grid img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 50% 35%; }
+@media (prefers-reduced-motion: no-preference) {
+  .grid img { transition: transform .25s; }
+  .grid a:hover img { transform: scale(1.035); }
+}
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+body:has(dialog[open]) { overflow: hidden; }
+dialog {
+  background: transparent;
+  color: #faf5e9;
+  width: min(94vw, 1050px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+}
+dialog::backdrop { background: rgb(21 22 17 / 97%); }
+dialog img { width: 100%; height: calc(100dvh - 144px); object-fit: contain; display: block; }
+.bar { min-height: 64px; }
+button { color: inherit; border: none; background: #ffffff19; border-radius: 50%; width: 46px; height: 46px; cursor: pointer; font-size: 26px; }
+button:hover { background: #b3441d; }
+dialog a { color: inherit; }
