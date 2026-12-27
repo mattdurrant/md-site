@@ -241,12 +241,16 @@ jobs:
           EBAY_MAX_RESULTS: ${{ vars.EBAY_MAX_RESULTS }}
         run: dotnet run -c Release
 
-      - name: Verify published album files
+      - name: Verify published album and vinyl files
         shell: bash
         run: |
           test -s out/albums/index.html
           test -s out/albums/collection.css
           test -s out/albums/years/2000.html
+          test -s out/ebay/index.html
+          test -s out/ebay/searched-albums.html
+          test -s out/ebay/collection.css
+          test -s out/ebay/vinyl.js
 
       # ---------- Fitness ----------
       - name: Locate Fitness worker

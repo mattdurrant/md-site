@@ -14,7 +14,7 @@ public static class EbayApi
         string? ImageUrl,
         string Currency,
         decimal Price,           // current bid (if auction) else listing price
-        decimal Shipping,        // 0 if unknown/not returned
+        decimal? Shipping,       // null when unavailable in the listing currency
         decimal Total,           // Price + Shipping (same currency)
         DateTime? EndTimeUtc,    // auction end time if available
         string? SellerUsername,
@@ -122,11 +122,12 @@ public static class EbayApi
 
                     // Prefer currentBidPrice for auctions; fallback to price
                     var priceAmt = GetAmountFromChild(it, "currentBidPrice")
-                                   ?? GetAmountFromChild(it, "price")
-                                   ?? new Amount("GBP", 0m);
+                                   ?? GetAmountFromChild(it, "price");
+                    if (priceAmt is null) continue;
 
-                    var shipAmt = GetShippingAmount(it) ?? new Amount(priceAmt.Currency, 0m);
-                    decimal totalCost = (priceAmt.Currency == shipAmt.Currency) ? priceAmt.Value + shipAmt.Value : priceAmt.Value;
+                    var shipAmt = GetShippingAmount(it);
+                    decimal? postage = shipAmt?.Currency == priceAmt.Currency ? shipAmt.Value : null;
+                    decimal totalCost = priceAmt.Value + (postage ?? 0m);
 
                     DateTime? endUtc = GetDateTime(it, "itemEndDate");
 
@@ -150,7 +151,7 @@ public static class EbayApi
                         ImageUrl: imageUrl,
                         Currency: priceAmt.Currency,
                         Price: priceAmt.Value,
-                        Shipping: shipAmt.Value,
+                        Shipping: postage,
                         Total: totalCost,
                         EndTimeUtc: endUtc,
                         SellerUsername: seller,

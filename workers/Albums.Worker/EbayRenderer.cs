@@ -1,129 +1,108 @@
-﻿using System.Text;
+using System.Globalization;
+using System.Text;
+using static MattSite.Core.Html;
 
 namespace Albums.Worker;
 
 public static class EbayRenderer
 {
-    public sealed record Row(
-        string Title,
-        string Url,
-        string? ImageUrl,
-        string Currency,
-        decimal Total,
-        bool IsAuction,
-        DateTime? EndUtc
-    );
+    public sealed record Row(string Title, string Url, string? ImageUrl, string Currency,
+        decimal Total, bool IsAuction, DateTime? EndUtc, decimal? Shipping = null);
 
-    public static string Render(IEnumerable<Row> items)
+    private static StringBuilder Start(string title, string intro) => new($"""
+        <!doctype html>
+        <html lang="en-GB"><head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>{title} · Matt Durrant</title>
+          <link rel="stylesheet" href="collection.css">
+          <script defer src="vinyl.js"></script>
+        </head><body class="vinyl">
+        <nav><a href="/">← Matt Durrant</a><a href="/albums/">Favourite albums ↗</a></nav>
+        <header><h1>{title}<span>.</span></h1><p>{intro}</p></header>
+        <main>
+        """);
+
+    private static string Finish(StringBuilder page) => page.AppendLine($"""
+        </main><footer>Updated {DateTime.UtcNow:d MMM yyyy, HH:mm} UTC</footer></body></html>
+        """).ToString();
+
+    public static string RenderSearchList(IEnumerable<AlbumAggregate> albums)
     {
-        var rows = items.ToList();
-
-        var sb = new StringBuilder();
-        sb.Append(@"<!doctype html><html lang=""en""><head><meta charset=""utf-8"">
-<meta name=""viewport"" content=""width=device-width, initial-scale=1"">
-<title>Vinyl To Buy</title>
-<link rel=""stylesheet"" type=""text/css"" href=""https://www.mattdurrant.com/styles.css"">
-<link rel=""stylesheet"" type=""text/css"" href=""https://www.mattdurrant.com/albums.css"">
-<style>
-.ebitem { display:flex; align-items:flex-start; gap:12px; }
-.ebleft { flex: 1 1 auto; }
-.ebright img { max-width: 120px; height:auto; border-radius:8px; }
-.badge-green { color:#0a0; font-weight:600; }
-.meta { color:#666; }
-.ebrow { padding:10px 0; border-bottom:1px solid #ddd; }
-</style>
-</head><body class=""albums-page"">");
-
-        sb.Append(@"<header>
-          <div class=""site-nav""><a href=""https://www.mattdurrant.com/"">← Home</a></div>
-          <h1>Vinyl To Buy</h1>");
-
-        sb.Append("</header><main>");
-
-        foreach (var r in rows)
+        var page = Start("Albums searched", """The records I’m looking for on <a href="./">eBay</a>. Open an album on Spotify to listen.""");
+        page.AppendLine("""
+            <div class="tools"><a href="./">← Vinyl to buy</a>
+              <input hidden type="search" aria-label="Find an album or artist" placeholder="Find an album or artist">
+            </div>
+            <output aria-live="polite"></output>
+            <ol class="wanted">
+            """);
+        foreach (var a in albums)
         {
-            sb.Append(@"<div class=""ebrow""><div class=""ebitem"">");
-
-            // left text block
-            sb.Append(@"<div class=""ebleft"">");
-            sb.Append(@"<div><a href=""").Append(r.Url).Append(@""" target=""_blank"">")
-              .Append(Html(r.Title)).Append("</a></div>");
-            sb.Append(@"<div><strong>").Append(HtmlMoney(r.Currency, r.Total)).Append("</strong></div>");
-            sb.Append(@"<div><span class=""badge-green"">")
-              .Append(r.IsAuction ? "Auction" : "Buy It Now").Append("</span></div>");
-
-            if (r.IsAuction && r.EndUtc is DateTime endUtc)
-            {
-                var isoUtc = endUtc.ToString("o"); // ISO 8601 for JS Date.parse
-                sb.Append($@"<div class=""meta""><span class=""eta js-eta"" data-end-utc=""{isoUtc}""></span></div>");
-            }
-
-            sb.Append("</div>"); // ebleft
-
-            // right image (optional)
-            sb.Append(@"<div class=""ebright"">");
-            if (!string.IsNullOrWhiteSpace(r.ImageUrl))
-                sb.Append($@"<a href=""{r.Url}"" target=""_blank""><img src=""{r.ImageUrl}"" alt=""""></a>");
-            sb.Append("</div>");
-
-            sb.Append("</div></div>"); // ebitem, ebrow
+            page.AppendLine($"""
+                <li><a href="https://open.spotify.com/album/{E(a.AlbumId)}" target="_blank" rel="noopener">{E(a.AlbumName)} – {E(string.Join(", ", a.Artists))}</a></li>
+                """);
         }
-
-        var updated = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'");
-        sb.Append(@"</main><div class=""footer"">Last updated: ").Append(updated).Append("</div>");
-
-        // Live "time left" updater (runs on load + every 30s)
-        sb.Append(@"<script>
-(function(){
-  function fmt(ms){
-    if (ms <= 0) return 'ended';
-    var s = Math.floor(ms/1000);
-    var d = Math.floor(s/86400); s %= 86400;
-    var h = Math.floor(s/3600);  s %= 3600;
-    var m = Math.floor(s/60);
-    if (d > 0) return d + 'd ' + h + 'h ' + m + 'm left';
-    if (h > 0) return h + 'h ' + m + 'm left';
-    return m + 'm left';
-  }
-  function update(){
-    var now = Date.now();
-    document.querySelectorAll('.js-eta').forEach(function(el){
-      var row = el.closest('.ebrow');
-      var endAttr = el.getAttribute('data-end-utc');
-      var end = Date.parse(endAttr);
-      if (isNaN(end)) { el.textContent = ''; return; }
-      var ms = end - now;
-      el.textContent = fmt(ms);
-      if (ms <= 0) row && row.classList.add('ended'); else row && row.classList.remove('ended');
-    });
-  }
-  document.addEventListener('DOMContentLoaded', function(){
-    update();
-    setInterval(update, 30000);
-  });
-  document.addEventListener('visibilitychange', function(){
-    if (!document.hidden) update();
-  });
-})();
-</script>");
-        
-        sb.Append(@"<p>
-          <a href=""/ebay/searched-albums.html"">View the list of albums searched.</a>
-        </p>");
-        sb.Append("</body></html>");
-        return sb.ToString();
+        return Finish(page.AppendLine("</ol>"));
     }
 
-    private static string Html(string s) => s
-        .Replace("&", "&amp;")
-        .Replace("<", "&lt;")
-        .Replace(">", "&gt;")
-        .Replace("\"", "&quot;");
-
-    private static string HtmlMoney(string currency, decimal value)
+    public static string Render(IReadOnlyList<Row> items, bool unavailable = false)
     {
-        if (string.Equals(currency, "GBP", StringComparison.OrdinalIgnoreCase))
-            return $"£{value:0.00}";
-        return $"{currency} {value:0.00}";
+        var page = Start("Vinyl to buy", """I’m buying my favourite albums on vinyl. Here’s what turned up on eBay for <a href="searched-albums.html">the albums I’m after</a>.""");
+        if (items.Count == 0)
+        {
+            page.AppendLine(unavailable ? "<p>Listings are temporarily unavailable.</p>" : "<p>No matching records this time. Check back later.</p>");
+            return Finish(page);
+        }
+        page.AppendLine("""
+            <form hidden class="tools">
+              <input type="search" aria-label="Search listing titles" placeholder="Search listings">
+              <select name="kind" aria-label="Listing type">
+                <option value="">All listings</option><option value="auction">Auctions</option><option value="fixed">Buy It Now</option>
+              </select>
+              <input type="number" name="budget" min="0" step="0.01" placeholder="Max £" aria-label="Maximum price in pounds">
+              <select name="order" aria-label="Sort by">
+                <option value="default">Auctions first</option><option value="price">Cheapest first</option><option value="end">Ending soonest</option>
+              </select>
+              <button type="reset">Reset</button>
+            </form>
+            <div class="summary"><output aria-live="polite"></output>Prices include known postage. Check current prices on eBay.</div>
+            <div class="listings">
+            """);
+        foreach (var item in items)
+        {
+            string Money(decimal value) => (item.Currency == "GBP" ? "£" : E(item.Currency) + " ") +
+                value.ToString("0.00", CultureInfo.InvariantCulture);
+            var postage = item.Shipping switch
+            {
+                null => "Check postage",
+                0 => "Free postage",
+                decimal cost => $"{Money(item.Total - cost)} + {Money(cost)} postage"
+            };
+            var photo = string.IsNullOrWhiteSpace(item.ImageUrl)
+                ? """<span class="record"></span>"""
+                : $"""<img loading="lazy" src="{E(item.ImageUrl)}" alt="">""";
+            page.AppendLine($"""
+                <article data-kind="{(item.IsAuction ? "auction" : "fixed")}" data-price="{item.Total.ToString(CultureInfo.InvariantCulture)}">
+                  <a class="listing" href="{E(item.Url)}" target="_blank" rel="noopener">
+                    <div class="cover">{photo}</div>
+                    <div>
+                      <div class="format">{(item.IsAuction ? "Auction" : "Buy It Now")}
+                """);
+            if (item.IsAuction && item.EndUtc is DateTime end)
+            {
+                var utc = end.ToUniversalTime();
+                page.AppendLine($"""<time datetime="{utc:yyyy-MM-ddTHH:mm:ssZ}">Ends {utc:d MMM HH:mm} UTC</time>""");
+            }
+            page.AppendLine($"""
+                      </div>
+                      <h2>{E(item.Title)}</h2>
+                      <strong>{Money(item.Total)}</strong> <small>{postage}</small>
+                    </div>
+                  </a>
+                </article>
+                """);
+        }
+        return Finish(page.AppendLine("</div>"));
     }
 }

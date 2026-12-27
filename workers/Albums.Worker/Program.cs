@@ -539,29 +539,9 @@ internal class Program
         var ebayDir = Path.Combine(outBaseDir, "ebay");
         Directory.CreateDirectory(ebayDir);
 
-        var sb = new StringBuilder();
-        sb.AppendLine(@"<style>
-.list{display:block;margin:0;padding:0;list-style:none}
-.list li{padding:.35rem 0;border-bottom:1px solid #eee}
-.list a{text-decoration:none}
-</style>
-<ul class=""list"">");
-
-        foreach (var a in albums)
-        {
-            // If you already carry a Spotify album URL on your model, use it.
-            // Otherwise build it from the album id:
-            var albumUrl = string.IsNullOrWhiteSpace(a.Uri)
-                ? $"https://open.spotify.com/album/{a.AlbumId}"
-                : a.Uri;
-
-            var line = $@"  <li><a href=""{albumUrl}"" target=""_blank"" rel=""noopener"">{Html.E(a.AlbumName)} – {Html.E(a.Artists.First())}</a></li>";
-            sb.AppendLine(line);
-        }
-
-        sb.AppendLine("</ul>");
-
-        var page = Html.Page("Albums Searched For", sb.ToString(), Html.BackHomeNav(), showTitle: true);
+        foreach (var asset in new[] { "collection.css", "vinyl.js" })
+            File.Copy(Path.Combine(AppContext.BaseDirectory, asset), Path.Combine(ebayDir, asset), true);
+        var page = EbayRenderer.RenderSearchList(albums);
         await File.WriteAllTextAsync(Path.Combine(ebayDir, "searched-albums.html"), page, Encoding.UTF8);
 
         Console.WriteLine($"eBay: wrote list of searched albums → {Path.Combine(ebayDir, "searched-albums.html")}");
@@ -577,7 +557,7 @@ internal class Program
         Directory.CreateDirectory(ebayDir);
         await File.WriteAllTextAsync(
             Path.Combine(ebayDir, "index.html"),
-            EbayRenderer.Render(Array.Empty<EbayRenderer.Row>()),
+            EbayRenderer.Render([], unavailable: true),
             Encoding.UTF8);
     }
 
@@ -634,7 +614,8 @@ internal class Program
 
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
         {
-            Console.WriteLine("eBay: EBAY_CLIENT_ID/EBAY_CLIENT_SECRET not set — skipping eBay page.");
+            Console.WriteLine("eBay credentials missing — writing fallback page.");
+            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true));
             return;
         }
 
@@ -685,7 +666,7 @@ internal class Program
 
                     if (isAuction)
                     {
-                        if (!(item.EndTimeUtc is DateTime end) || end > DateTime.UtcNow.AddDays(2))
+                        if (!(item.EndTimeUtc is DateTime end) || end <= DateTime.UtcNow || end > DateTime.UtcNow.AddDays(2))
                             continue; // auction not ending within 2 days
                     }
                     else if (!isBuyNow)
@@ -713,18 +694,6 @@ internal class Program
 
         Console.WriteLine($"eBay: got {bag.Count} unique items after filtering.");
 
-        if (bag.Count == 0)
-        {
-            // Write a minimal page so the pipeline succeeds and you can see it rendered
-            var outDir0 = Path.Combine(outputDir, "ebay");
-            Directory.CreateDirectory(outDir0);
-            var html0 = EbayRenderer.Render(Array.Empty<EbayRenderer.Row>());
-            var outPath0 = Path.Combine(outDir0, "index.html");
-            await File.WriteAllTextAsync(outPath0, html0, Encoding.UTF8);
-            Console.WriteLine("eBay: no matches found — wrote an empty results page.");
-            return;
-        }
-
         // Auctions first (cheapest), then Buy-It-Now (cheapest)
         var auctionItems = bag.Values
             .Where(i => i.BuyingOptions.Any(x => x.Equals("AUCTION", StringComparison.OrdinalIgnoreCase)))
@@ -735,7 +704,7 @@ internal class Program
             .Where(i => i.BuyingOptions.Any(x => x.Equals("FIXED_PRICE", StringComparison.OrdinalIgnoreCase)))
             .OrderBy(i => i.Total);
 
-        var ordered = auctionItems.Concat(buyNowItems).Take(maxResultsOut).ToList();
+        var ordered = auctionItems.Concat(buyNowItems).DistinctBy(i => i.ItemId ?? i.WebUrl).Take(maxResultsOut).ToList();
 
         var rows = ordered.Select(i => new EbayRenderer.Row(
             Title: i.Title,
@@ -744,7 +713,8 @@ internal class Program
             Currency: i.Currency,
             Total: i.Total,
             IsAuction: i.BuyingOptions.Any(x => string.Equals(x, "AUCTION", StringComparison.OrdinalIgnoreCase)),
-            EndUtc: i.EndTimeUtc
+            EndUtc: i.EndTimeUtc,
+            Shipping: i.Shipping
         )).ToList();
 
         var outDir = Path.Combine(outputDir, "ebay");

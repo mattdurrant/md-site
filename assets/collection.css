@@ -61,6 +61,53 @@ ol { padding-left: 1.7em; }
 li { padding: .45em 0; border-top: 1px solid var(--line); }
 li span { white-space: nowrap; }
 footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
+.vinyl [hidden] { display: none; }
+.vinyl header p { text-wrap: balance; }
+.vinyl form input { margin: 0; }
+.vinyl form input[type=search] { flex: 1 1 180px; }
+.vinyl input[type=number] { width: 105px; }
+.vinyl select, .vinyl button {
+  font: inherit;
+  color: var(--pine);
+  background: #fffdf6;
+  padding: .6em .8em;
+  border: 1px solid #998f7c;
+  border-radius: 2em;
+  cursor: pointer;
+}
+.vinyl button { background: var(--pine); border-color: var(--pine); color: white; }
+.vinyl output { display: inline-block; color: var(--pine); font-weight: 700; margin: 16px 1em 16px 0; }
+.vinyl .summary, .listing small { font-size: 14px; color: #665f50; }
+.vinyl .summary { padding: 16px 0; }
+.vinyl .summary output { margin-block: 0; }
+.listings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4%; }
+.listing {
+  display: grid;
+  grid-template-columns: 29% minmax(0, 1fr);
+  align-items: center;
+  gap: 5%;
+  text-decoration: none;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.listing img { object-fit: contain; }
+.listing h2 { font: 600 17px/1.35 "DM Sans", sans-serif; letter-spacing: -.01em; margin: .45em 0; }
+.listing:hover h2 { color: var(--rust); text-decoration: underline; }
+.listing strong { font: 650 24px Fraunces, Georgia, serif; margin-right: .35em; }
+.format { font-size: 14px; font-weight: 700; }
+[data-kind=auction] .format { color: var(--rust); }
+.format time { display: inline-block; margin-left: .5em; color: #665f50; font-weight: 400; }
+.format .urgent { background: #f7d8bf; color: #873115; padding: 1px 6px; border-radius: 4px; }
+.wanted { margin-top: 0; }
+.wanted li { padding: .7em 0; }
+@media (max-width: 860px) {
+  .listings { grid-template-columns: 1fr; }
+  .listing { grid-template-columns: min(29%, 145px) minmax(0, 1fr); }
+  .vinyl form { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+  .vinyl form input[type=search] { grid-column: 1/-1; }
+  .vinyl form input, .vinyl form input[type=number], .vinyl select { width: 100%; box-sizing: border-box; }
+  .listing small { display: block; }
+}
 @media (max-width: 950px) {
   .shelf { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
