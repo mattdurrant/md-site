@@ -19,7 +19,7 @@ internal class Program
             var spotifyClientId = EnvReq("SPOTIFY_CLIENT_ID");
             var spotifyClientSecret = EnvReq("SPOTIFY_CLIENT_SECRET");
             var spotifyRefreshToken = EnvReq("SPOTIFY_REFRESH_TOKEN");
-            var outputDir = EnvReq("OUTPUT_DIR");
+            //var outputDir = EnvReq("OUTPUT_DIR");
             var topN = EnvInt("TOP_N", 250);
 
             // Star playlists: parse, normalize, validate
@@ -51,7 +51,7 @@ internal class Program
                 SpotifyClientId = spotifyClientId,
                 SpotifyClientSecret = spotifyClientSecret,
                 SpotifyRefreshToken = spotifyRefreshToken,
-                OutputDir = outputDir,
+                OutputDir = "out", // outputDir,
                 StarPlaylists = starPlaylistsNorm,
                 FillerPlaylistId = fillerId,
                 ExcludedPlaylistId = excludedId
@@ -449,7 +449,8 @@ internal class Program
     static string EnvReq(string name)
     {
         var v = Environment.GetEnvironmentVariable(name);
-        if (string.IsNullOrWhiteSpace(v)) throw new InvalidOperationException($"Missing environment variable: {name}");
+        if (string.IsNullOrWhiteSpace(v)) 
+            throw new InvalidOperationException($"Missing environment variable: {name}");
         return v!;
     }
 

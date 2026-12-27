@@ -6,18 +6,38 @@ namespace Feed.Worker;
 
 internal class Program
 {
-    // Optional fields ThumbUrl and StarsHtml let us enhance the row when available
     private record FeedItem(DateTime When, string Url, string LinkText, string Source, string? ThumbUrl = null, string? StarsHtml = null);
 
     private const string IntroHtml = """
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matt Durrant</title>
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+<nav aria-label="Main">
+  <svg viewBox="0 0 80 50" width="72" aria-hidden="true">
+    <path fill="#ce5329" d="M19 35a21 21 0 0 1 42 0Z"/>
+    <g fill="none" stroke-linecap="round" stroke-width="3">
+      <path stroke="#ce5329" d="M40 2v6M23 6l3 6M11 17l5 4M4 30l7 1M57 6l-3 6M69 17l-5 4M76 30l-7 1"/>
+      <path stroke="#275747" d="M3 36h74M14 42h52M29 48h22"/>
+    </g>
+  </svg>
+  <a href="/photos/">Photos</a><a href="/albums/">Albums</a>
+  <a href="/books/">Books</a><a href="/fitness/">Running</a>
+  <a href="/thesequelcommittee/">Films</a>
+  <a class="contact" href="#contact">Say hello ↓</a>
+</nav>
+<main>
 <header>
-  <h1><a href="https://www.mattdurrant.com">Matt Durrant</a></h1>
-</header>
-<a href="/fitness/">I run around</a>, <a href="/books/">I read bad books</a>, <a href="/photos/">I take pictures on my phone</a>.<br>
-<a href="https://www.mattdurrant.com/thesequelcommittee">A member of the Sequel Committee</a>.<br>
-<a href="/albums/">Here are my favourite albums</a> <a href="/ebay/">(which I'm buying on vinyl).</a><br>
-<a href="https://wa.link/nsysbp">Contact me on WhatsApp.</a><a href="mailto:matt@mattdurrant.com"> I largely ignore email</a> <a href="https://www.facebook.com/mattdurrant">and Facebook.</a>
-<br>
+  <div>
+    <h1>Matt Durrant<span>.</span></h1>
+    <p>I <a href="/fitness/">run around</a>, <a href="/books/">read bad books</a> and <a href="/photos/">take pictures on my phone</a>.</p>
+    <p>I’m a member of <a href="/thesequelcommittee/">the Sequel Committee</a> and I’m buying <a href="/albums/">my favourite albums</a> <a href="/ebay/">on vinyl</a>.</p>
+  </div>
 """;
 
     static async Task<int> Main()
@@ -66,12 +86,13 @@ internal class Program
 
                     foreach (var p in photos.OrderByDescending(x => x.ClientModified).Take(10))
                     {
+                        var preview = await PhotoPreview(http, access, p, outDir, items.Count);
                         items.Add(new FeedItem(
                             When: p.ClientModified,
                             Url: p.LinkUrl,           // used for click-through on the image
                             LinkText: "",             // no text after the date
                             Source: "photo",
-                            ThumbUrl: p.RawUrl        // show thumbnail below the date
+                            ThumbUrl: preview
                         ));
                     }
                 }
@@ -112,64 +133,14 @@ internal class Program
                 catch (Exception ex) { Console.WriteLine($"Books skipped: {ex.Message}"); }
             }
 
-            // Merge / sort / limit to 10
+            // Keep the latest ten of each kind so a photo outing can't bury all other sources.
             var feed = items
                 .Where(i => i.When > DateTime.MinValue)
                 .OrderByDescending(i => i.When)
-                .Take(10)
                 .ToList();
 
-            // Render as table (albumsTable styles) + minimal extra for thumbs/stars
-            var body = new StringBuilder();
-            body.Append(IntroHtml);
-            body.Append(@"
-<style>
-/* small additions for feed rows */
-.feedCell{padding:10px 8px}
-.feedDate{color:#666;margin-right:.5rem;white-space:nowrap}
-.feedThumb{margin-top:8px}
-.feedThumb img{max-width:100%;height:200px;object-fit:cover;border-radius:6px;display:block}
-.stars{margin-left:.5rem;white-space:nowrap}
-</style>
-<table class=""albumsTable""><tbody>");
-
-            if (feed.Count == 0)
-            {
-                body.Append(@"<tr><td class=""feedCell"">No recent activity yet — check back soon.</td></tr>");
-            }
-            else
-            {
-                foreach (var f in feed)
-                {
-                    var date = UkDate.D(f.When);
-
-                    // start cell
-                    body.Append($@"<tr><td class=""feedCell""><span class=""feedDate"">{date}:</span>");
-
-                    // photos: no link text, just the thumbnail below
-                    if (f.Source == "photo")
-                    {
-                        if (!string.IsNullOrWhiteSpace(f.ThumbUrl))
-                            body.Append($@"<div class=""feedThumb""><a href=""{f.Url}"" target=""_blank"" rel=""noopener""><img src=""{f.ThumbUrl}"" alt=""""></a></div>");
-                    }
-                    else
-                    {
-                        // runs/books: show link text on same line
-                        body.Append($@" <a href=""{f.Url}"" target=""_blank"" rel=""noopener"">{f.LinkText}</a>");
-                        if (!string.IsNullOrWhiteSpace(f.StarsHtml))
-                            body.Append($" {f.StarsHtml}");
-                    }
-
-                    body.Append("</td></tr>");
-                }
-            }
-
-            body.Append("</tbody></table>");
-
-            // Add a visible build stamp so we can verify what's live
-            var stamp = $"<!-- FEED_BUILD {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z -->";
-            var pageHtml = Html.Page(title: "", body: stamp + body.ToString(), navHtml: "", showTitle: false);
-            await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), pageHtml, Encoding.UTF8);
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "home.css"), Path.Combine(outDir, "home.css"), true);
+            await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(feed));
 
 
             Console.WriteLine($"Feed: wrote {Path.Combine(outDir, "index.html")} ({feed.Count} items).");
@@ -182,7 +153,81 @@ internal class Program
         }
     }
 
-    // Helpers
+    private static string Render(List<FeedItem> feed)
+    {
+        var html = new StringBuilder(IntroHtml);
+        html.AppendLine($"<!-- FEED_BUILD {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z -->");
+        var featured = feed.FirstOrDefault(f => f.Source == "photo");
+        if (featured != null)
+        {
+            html.AppendLine($"""
+                <a class="print" href="{E(featured.Url)}" target="_blank" rel="noopener">
+                  <img src="{E(featured.ThumbUrl!)}" alt="Open featured photo" fetchpriority="high">
+                  <span>{featured.When:dd MMM yyyy} ↗</span>
+                </a>
+                """);
+        }
+        html.AppendLine("</header>");
+        var days = feed.Where(f => f != featured).GroupBy(f => f.When.Date).ToList();
+        if (days.Count > 0) html.AppendLine("<h2>Lately</h2>");
+        foreach (var day in days)
+        {
+            html.AppendLine($"""<section><h3><time datetime="{day.Key:yyyy-MM-dd}">{day.Key:d MMM yyyy}</time></h3><div>""");
+            var photos = day.Where(f => f.Source == "photo").ToList();
+            if (photos.Count > 0)
+            {
+                html.AppendLine("""<div class="gallery">""");
+                int index = 0;
+                foreach (var photo in photos)
+                    html.AppendLine($"""
+                        <a href="{E(photo.Url)}" target="_blank" rel="noopener">
+                          <img loading="lazy" src="{E(photo.ThumbUrl!)}" alt="Open photo {++index} from {day.Key:d MMM yyyy}">
+                        </a>
+                        """);
+                html.AppendLine("</div>");
+            }
+            foreach (var item in day.Where(f => f.Source != "photo"))
+            {
+                var category = item.Source == "book" ? "Books" : "Fitness";
+                html.AppendLine($"""
+                    <p><small>{category}</small> <a href="{E(item.Url)}" target="_blank" rel="noopener">{item.LinkText}</a> {item.StarsHtml}</p>
+                    """);
+            }
+            html.AppendLine("</div></section>");
+        }
+        return html.AppendLine("""
+            </main>
+            <footer id="contact">
+              <h2>Say hello</h2>
+              Contact me on <a href="https://wa.link/nsysbp">WhatsApp</a>.
+              I largely ignore <a href="mailto:matt@mattdurrant.com">email</a> and <a href="https://www.facebook.com/mattdurrant">Facebook</a>.
+            </footer>
+            </body></html>
+            """).ToString();
+    }
+
+    // Camera originals can be tens of MB. Publish small JPEGs and keep links to the originals.
+    private static async Task<string> PhotoPreview(HttpClient http, string access, DropboxApi.DbxFile photo, string dir, int index)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://content.dropboxapi.com/2/files/get_thumbnail_v2");
+            request.Headers.Authorization = new("Bearer", access);
+            request.Headers.Add("Dropbox-API-Arg",
+                $$"""{"resource":{".tag":"path","path":{{System.Text.Json.JsonSerializer.Serialize(photo.Id)}}},"size":"w1024h768","format":"jpeg"}""");
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var name = $"snapshot-{photo.ClientModified.Ticks}-{index}.jpg";
+            await File.WriteAllBytesAsync(Path.Combine(dir, name), await response.Content.ReadAsByteArrayAsync());
+            return name;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Console.WriteLine($"Preview unavailable, using original: {ex.Message}");
+            return photo.RawUrl;
+        }
+    }
+
     private static int ParseRating(string userRating)
         => int.TryParse(userRating, out var r) ? Math.Clamp(r, 0, 5) : 0;
 
