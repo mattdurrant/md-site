@@ -1,6 +1,45 @@
 .films header { padding-bottom: 26px; }
 .films h1 { text-wrap: balance; }
 .films .tools { margin-top: 28px; border-bottom: 1px solid var(--line); }
+.films [hidden] { display: none; }
+.views:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; }
+.films button {
+  font: inherit;
+  font-weight: 700;
+  border-radius: 2em;
+  padding: .6em 1em;
+  border: 1px solid var(--edge);
+  color: var(--pine);
+  background: var(--field);
+  cursor: pointer;
+}
+.films button:hover { border-color: var(--rust); color: var(--rust); }
+.films button[aria-pressed=true], .films .random {
+  color: var(--on-pine);
+  background: var(--pine);
+  border-color: var(--pine);
+}
+.films .random:disabled { opacity: .55; cursor: default; }
+.films .explainer { font-size: 16px; color: var(--muted); }
+.back { display: inline-block; margin-top: 24px; }
+.films .back + header { padding-top: 20px; }
+.meter { background: var(--placeholder); height: 9px; margin-top: 12px; position: relative; }
+.meter div { height: 100%; background: var(--rust); }
+.meter .pass { background: var(--pine); }
+.meter::after { content: ""; position: absolute; left: 70%; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.chart a { position: relative; }
+.chart:not(#risk) a::before {
+  content: attr(data-rank);
+  position: absolute;
+  left: -7px;
+  top: -6px;
+  min-width: 30px;
+  text-align: center;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 50%;
+  font: bold 16px/30px monospace;
+}
 .series, .posters {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -40,7 +79,14 @@
 .ranking li strong { float: right; margin-left: 12px; }
 footer { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 48px; font-size: 14px; }
 @media (max-width: 920px) { .series { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) {
+  .films .tools { flex-wrap: wrap; gap: 10px; }
+  .films output { width: 100%; }
+  .films input { flex: 1 1 120px; }
+}
 @media (max-width: 600px) {
+  .films button { font-size: 14px; padding: .7em .85em; }
+  .films .tools select { flex: 1; }
   .series { grid-template-columns: 1fr; gap: 18px; }
   .posters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
   .posters b { font-size: 18px; }

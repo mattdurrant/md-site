@@ -26,6 +26,7 @@ public static class HtmlWriter
             .ThenBy(m => m.Title).ToLookup(m => m.CollectionId);
         var peak = runs.ToDictionary(r => r.CollectionId, r => r.PeakIndex);
         var cards = new List<(bool Approved, string Name, string Html)>();
+        var charts = new List<ChartEntry>();
 
         foreach (var series in franchises)
         {
@@ -41,6 +42,38 @@ public static class HtmlWriter
             var verdict = approved ? "Approved" : "Denied";
             var titles = string.Join(" | ", films.Select(f => f.Movie.Title).Prepend(name)).ToLowerInvariant();
             var cover = films.FirstOrDefault(f => f.Best)?.Movie.PosterPath ?? films[0].Movie.PosterPath;
+            void Add(string chart, double order, string title, string? poster, string detail) =>
+                charts.Add(new(chart, order, id, title, poster, detail, approved, titles));
+
+            // Compare consecutive releases without skipping over an unrated film.
+            bool Established(MovieJoined movie) => movie.TmdbVoteCount >= 100 && Score(movie, ratingSource) > 0;
+            for (int i = 1; i < films.Count; i++)
+            {
+                var previous = films[i - 1];
+                var sequel = films[i];
+                if (!Established(sequel.Movie)) continue;
+                Add("worst", sequel.Score!.Value, sequel.Movie.Title, sequel.Movie.PosterPath,
+                    $"{Percent(sequel.Score)} · Film {i + 1} in {name}");
+                if (!Established(previous.Movie) || previous.Movie.ReleaseDate == sequel.Movie.ReleaseDate) continue;
+                var change = sequel.Score.Value - previous.Score!.Value;
+                if (change < 0)
+                    Add("drops", change, sequel.Movie.Title, sequel.Movie.PosterPath,
+                        $"{previous.Movie.Title}: {Percent(previous.Score)} → {Percent(sequel.Score)} ({Delta(change)})");
+                if (i == 1 && change > 0)
+                    Add("better", -change, sequel.Movie.Title, sequel.Movie.PosterPath,
+                        $"{previous.Movie.Title}: {Percent(previous.Score)} → {Percent(sequel.Score)} ({Delta(change)})");
+            }
+            if (films.Count == 3 && films.All(f => Established(f.Movie)))
+            {
+                var average = films.Average(f => f.Score!.Value);
+                Add("trios", -average, name, cover, $"{Percent(average)} average · {verdict}");
+            }
+            if (approved && upcoming[id].FirstOrDefault() is { } next)
+            {
+                var date = Utils.ParseDate(next.ReleaseDate);
+                Add("risk", (date ?? DateTime.MaxValue).Ticks, next.Title, next.PosterPath ?? cover,
+                    $"{name} · {date?.ToString("d MMM yyyy", CultureInfo.InvariantCulture) ?? "Date TBC"}");
+            }
             cards.Add((approved, name, $"""
                 <a href="{id}.html" data-approved="{(approved ? "yes" : "no")}" data-titles="{HtmlEncode(titles)}">
                   {Poster(cover, "https://image.tmdb.org/t/p/w92")}
@@ -57,20 +90,29 @@ public static class HtmlWriter
                 <link rel="stylesheet" href="journal.css"><link rel="stylesheet" href="films.css">
                 </head><body>
                 {MattSite.Core.Html.SiteNavigation("Films")}
-                <main class="films"><header><h1>{HtmlEncode(name)}<span>.</span></h1></header>
+                <main class="films"><a class="back" href="./">← All collections</a>
+                <header><h1>{HtmlEncode(name)}<span>.</span></h1></header>
                 <p class="verdict {verdict.ToLowerInvariant()}">{verdict} by the Committee</p>
-                <h2>In release order</h2><div class="posters">
+                <h2>In release order</h2>
+                <small>The mark on each bar is the Committee’s 70% pass line. Changes are in percentage points.</small>
+                <div class="posters">
                 """);
+            double? lastScore = null;
             foreach (var f in films)
             {
                 var movie = f.Movie;
+                var difference = f.Score - lastScore;
+                var width = (f.Score ?? 0).ToString("0.##", CultureInfo.InvariantCulture);
                 page.AppendLine($"""
                     <a href="{MovieUrl(movie.MovieTmdbId)}">
                       {Poster(movie.PosterPath, posterBaseUrl)}
                       <b>{HtmlEncode(movie.Title)}</b>
                       <small>{movie.ReleaseDate:yyyy} · {Percent(f.Score)}{(f.Best ? " · Peak" : "")}</small>
+                      <div class="meter" aria-hidden="true"><div class="{(f.Score >= 70 ? "pass" : "fail")}" style="width:{width}%"></div></div>
+                      {(difference.HasValue ? $"<small>{Delta(difference.Value)} since the last film</small>" : "")}
                     </a>
                     """);
+                lastScore = f.Score;
             }
             page.AppendLine("</div>");
             if (upcoming.Contains(id))
@@ -98,11 +140,37 @@ public static class HtmlWriter
         if (cards.Count == 0) throw new InvalidDataException("Refusing to publish an empty collection index.");
         var sorted = cards.OrderByDescending(c => c.Approved).ThenBy(c => c.Name).Select(c => c.Html);
         var index = template.Replace("<!-- navigation -->", MattSite.Core.Html.SiteNavigation("Films"))
+            .Replace("<!-- charts -->", RenderCharts(charts))
             .Replace("<!-- totals -->", $"{cards.Count} collections · {cards.Count(c => c.Approved)} approved")
             .Replace("<!-- collections -->", string.Join('\n', sorted));
         await File.WriteAllTextAsync(Path.Combine(dir, "index.html"), index);
         Console.WriteLine($"Published {cards.Count} collections, {cards.Count(c => c.Approved)} approved.");
     }
+
+    private record ChartEntry(string Chart, double Order, int Id, string Title, string? Poster,
+        string Detail, bool Approved, string Titles);
+
+    private static string RenderCharts(List<ChartEntry> entries)
+    {
+        var html = new StringBuilder();
+        foreach (var group in entries.GroupBy(e => e.Chart))
+        {
+            html.AppendLine($"""<div hidden class="series chart" id="{group.Key}">""");
+            var entriesInOrder = group.OrderBy(e => e.Order).ThenBy(e => e.Title);
+            int rank = 0;
+            foreach (var e in group.Key == "risk" ? entriesInOrder : entriesInOrder.Take(12))
+                html.AppendLine($"""
+                    <a href="{e.Id}.html" data-rank="{++rank}" data-approved="{(e.Approved ? "yes" : "no")}" data-titles="{HtmlEncode(e.Titles + " | " + e.Title.ToLowerInvariant())}">
+                      {Poster(e.Poster, "https://image.tmdb.org/t/p/w92")}
+                      <div><b>{HtmlEncode(e.Title)}</b><small>{HtmlEncode(e.Detail)}</small></div>
+                    </a>
+                    """);
+            html.AppendLine("</div>");
+        }
+        return html.ToString();
+    }
+
+    private static string Delta(double value) => value.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture) + " pts";
 
     private static string MovieUrl(int id) => $"https://www.themoviedb.org/movie/{id}";
 

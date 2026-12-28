@@ -25,6 +25,15 @@
     </header>
     <h2>Should they have stopped at the first one?</h2>
     <p>For a series to earn our approval, every film needs a TMDB score of at least <strong>70%</strong>. One disappointing sequel can sink the lot.</p>
+    <div class="views" hidden>
+      <button data-view="all" aria-pressed="true">All collections</button>
+      <button data-view="better">Better than the original</button>
+      <button data-view="drops">Biggest drops</button>
+      <button data-view="worst">Worst sequels</button>
+      <button data-view="trios">Best trilogies</button>
+      <button data-view="risk">Approval at risk</button>
+    </div>
+    <p class="explainer" hidden></p>
     <div class="tools">
       <output aria-live="polite"><!-- totals --></output>
       <input hidden type="search" placeholder="Find a film or series" aria-label="Find a film or series">
@@ -33,30 +42,72 @@
         <option value="yes">Approved</option>
         <option value="no">Denied</option>
       </select>
+      <button class="random" hidden>Surprise me</button>
     </div>
-    <div class="series"><!-- collections --></div>
+    <div class="series" id="all"><!-- collections --></div>
+    <!-- charts -->
     <footer>This product uses the <a href="https://www.themoviedb.org/">TMDB</a> API but is not endorsed or certified by TMDB.</footer>
   </main>
   <script>
     const search = document.querySelector('input');
     const verdict = document.querySelector('.tools select');
-    const cards = document.querySelectorAll('.series a');
-    search.hidden = verdict.hidden = false;
+    const views = document.querySelector('.views');
+    const note = document.querySelector('.explainer');
+    const random = document.querySelector('.random');
+    const descriptions = {
+      better: 'We take it back. The biggest gains from film one to film two.',
+      drops: 'The steepest falls between consecutive films, in percentage points.',
+      worst: 'The lowest-rated films after the first instalment. Someone signed off on these.',
+      trios: 'Exactly three released films, ranked by their average score. Each film gets one vote.',
+      risk: 'Approved for now. The next film in each of these collections needs 70% to keep us happy. Dates may change.'
+    };
+    let active = document.getElementById('all');
+    let matches = [];
+    search.hidden = verdict.hidden = random.hidden = views.hidden = false;
     function filter() {
       const query = search.value.trim().toLowerCase();
-      let count = 0, approved = 0;
-      for (const card of cards) {
+      matches = [];
+      let approved = 0;
+      for (const card of active.children) {
         card.hidden = (verdict.value !== '' && card.dataset.approved !== verdict.value)
           || !card.dataset.titles.includes(query);
         if (!card.hidden) {
-          count++;
+          matches.push(card);
           if (card.dataset.approved === 'yes') approved++;
         }
       }
+      const count = matches.length;
+      random.disabled = !count;
       document.querySelector('output').textContent = count
-        ? `${count} ${count === 1 ? 'collection' : 'collections'} · ${approved} approved`
+        ? active.id === 'all' ? `${count} ${count === 1 ? 'collection' : 'collections'} · ${approved} approved`
+          : `${count} of ${active.children.length} shown`
         : 'No matches';
     }
+    for (const button of views.children) {
+      const panel = document.getElementById(button.dataset.view);
+      if (!panel) { button.hidden = true; continue; }
+      function showView() {
+        active.hidden = true;
+        active = panel;
+        active.hidden = false;
+        for (const item of views.children) item.setAttribute('aria-pressed', String(item === button));
+        note.hidden = active.id === 'all';
+        note.textContent = (descriptions[active.id] || '') +
+          (active.id === 'risk' ? '' : ' Top 12 · At least 100 TMDB votes per film compared.');
+        filter();
+      }
+      button.addEventListener('click', () => {
+        const url = new URL(location.href);
+        if (panel.id === 'all') url.searchParams.delete('view');
+        else url.searchParams.set('view', panel.id);
+        history.replaceState(null, '', url);
+        showView();
+      });
+      if (new URLSearchParams(location.search).get('view') === panel.id) showView();
+    }
+    random.addEventListener('click', () => {
+      if (matches.length) location.href = matches[Math.floor(Math.random() * matches.length)].href;
+    });
     search.addEventListener('input', filter);
     verdict.addEventListener('change', filter);
     filter();
