@@ -95,6 +95,13 @@ li span { white-space: nowrap; }
 .vinyl .summary, .listing small { font-size: 14px; color: var(--muted); }
 .vinyl .summary { padding: 16px 0; }
 .vinyl .summary output { margin-block: 0; }
+#discogs-status { margin: 6px 0; color: var(--rust); }
+#discogs-status:empty { display: none; }
+.attribution, [data-kind=edition] > a:last-child { font-size: 14px; font-weight: 400; }
+.attribution { display: block; width: fit-content; margin: -10px 48px 16px auto; }
+.offers .attribution { margin: 0 0 12px; }
+[data-kind=edition] > a:last-child { display: inline-block; margin: -6px 0 18px; }
+.edition, .availability { font-size: 14px; margin-block: 6px; }
 .progress { padding: 24px 0 8px; border-top: 1px solid var(--line); }
 .progress progress { display: block; width: 100%; margin-top: 10px; accent-color: var(--pine); }
 .offers { border-top: 1px solid var(--line); }
@@ -152,10 +159,13 @@ li span { white-space: nowrap; }
 @media (max-width: 860px) {
   .listings { grid-template-columns: 1fr; }
   .listing { grid-template-columns: min(29%, 145px) minmax(0, 1fr); }
-  .vinyl form { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+  .vinyl form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .vinyl form input[type=search] { grid-column: 1/-1; }
   .vinyl form input, .vinyl form input[type=number], .vinyl form select { width: 100%; min-width: 0; box-sizing: border-box; }
   .vinyl form select[name=view] { grid-column: 1/-1; }
+  .vinyl form select[name=source] { grid-row: 2; }
+  .vinyl form select[name=kind] { grid-row: 2; }
+  .vinyl form button { grid-column: 1/-1; }
   .listing small { display: block; }
 }
 @media (max-width: 950px) {
@@ -165,6 +175,8 @@ li span { white-space: nowrap; }
   .offers summary { grid-template-columns: 68px minmax(0,1fr) 18px; gap: 12px; }
   .offers summary::after { grid-area: 1/3; }
   .prices { grid-column: 1/-1; text-align: left; }
+  .attribution { margin-left: 0; }
+  .vinyl form select { padding-inline: .45em; font-size: 14px; }
   .stats { flex-wrap: wrap; }
   header { padding-block: 32px; }
   header::after { width: 17%; }

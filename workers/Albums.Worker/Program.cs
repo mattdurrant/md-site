@@ -11,10 +11,15 @@ internal class Program
     // 5★=1.20, 4★=1.00, 3★=0.70, 2★=0.30, 1★=0.10
     private static readonly double[] StarWeights = { 0.0, 0.10, 0.30, 0.7, 1.00, 1.20 };
 
-    static async Task<int> Main()
+    static async Task<int> Main(string[] args)
     {
         try
         {
+            if (args is ["--discogs"])
+            {
+                await DiscogsApi.RefreshAsync(EnvReq("DISCOGS_WISHLIST"), EnvReq("EBAY_OUTPUT_DIR"), EnvOpt("DISCOGS_TOKEN"));
+                return 0;
+            }
             // --- read env vars (normalize + validate BEFORE building cfg) ---
             var spotifyClientId = EnvReq("SPOTIFY_CLIENT_ID");
             var spotifyClientSecret = EnvReq("SPOTIFY_CLIENT_SECRET");
@@ -321,6 +326,9 @@ internal class Program
 
             // Write the list of albums we searched for eBay (with Spotify links)
             await WriteEbayAlbumSearchListAsync(ebayAlbums, ebayOutBase);
+            if (EnvOpt("DISCOGS_WISHLIST") is { Length: > 0 } wishlist)
+                await File.WriteAllTextAsync(wishlist, JsonSerializer.Serialize(ebayAlbums.Select(a =>
+                    new DiscogsApi.Wanted(a.AlbumId, a.Artists.FirstOrDefault() ?? "", VinylMatcher.BaseTitle(a.AlbumName)))));
             await File.WriteAllTextAsync(Path.Combine(ebayOutBase, "ebay", "collection.html"),
                 EbayRenderer.RenderCollection(purchased.Values.ToList(), owned, ranked.Count));
 
@@ -511,7 +519,7 @@ internal class Program
 
     private static async Task GenerateEbayPageAsync(
         HttpClient http,
-        IEnumerable<AlbumAggregate> topAlbums,
+        IReadOnlyList<AlbumAggregate> topAlbums,
         string outputDir)
     {
         var clientId = (Environment.GetEnvironmentVariable("EBAY_CLIENT_ID") ?? "").Trim();
@@ -520,7 +528,7 @@ internal class Program
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
         {
             Console.WriteLine("eBay credentials missing — writing fallback page.");
-            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true));
+            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true, wishlist: topAlbums));
             return;
         }
 
@@ -534,7 +542,17 @@ internal class Program
 
         Console.WriteLine($"eBay: building results (Total ≤ £{maxTotalGbp:0.##}, {marketplace}, deliver to {deliveryCc})…");
 
-        var ebayToken = await EbayApi.GetAppAccessTokenAsync(http, clientId, clientSecret);
+        string ebayToken;
+        try
+        {
+            ebayToken = await EbayApi.GetAppAccessTokenAsync(http, clientId, clientSecret);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException or TaskCanceledException)
+        {
+            Console.WriteLine("::warning::eBay authentication failed. Keeping Discogs comparisons available.");
+            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true, wishlist: topAlbums));
+            return;
+        }
 
         var queries = topAlbums.Select(a => (Album: a, Query: VinylSearchTerm(a) + " vinyl")).ToList();
 
@@ -616,7 +634,7 @@ internal class Program
         var outDir = Path.Combine(outputDir, "ebay");
         Directory.CreateDirectory(outDir);
 
-        var html = EbayRenderer.Render(rows);
+        var html = EbayRenderer.Render(rows, wishlist: topAlbums);
         var outPath = Path.Combine(outDir, "index.html");
         await File.WriteAllTextAsync(outPath, html, Encoding.UTF8);
 

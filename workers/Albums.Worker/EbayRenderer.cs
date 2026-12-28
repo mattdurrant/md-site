@@ -18,7 +18,7 @@ public static class EbayRenderer
 
     private static string Shops(string current) => $"""
         <div class="shops">
-          <a href="./" {(current == "offers" ? "aria-current=\"page\"" : "")}>eBay listings</a>
+          <a href="./" {(current == "offers" ? "aria-current=\"page\"" : "")}>Compare prices</a>
           <a href="searched-albums.html" {(current == "wanted" ? "aria-current=\"page\"" : "")}>Wishlist</a>
           <a href="collection.html" {(current == "owned" ? "aria-current=\"page\"" : "")}>My collection</a>
         </div>
@@ -120,23 +120,26 @@ public static class EbayRenderer
         return Finish(page.AppendLine("</ol>"));
     }
 
-    public static string Render(IReadOnlyList<Row> items, bool unavailable = false)
+    public static string Render(IReadOnlyList<Row> items, bool unavailable = false, IReadOnlyList<AlbumAggregate>? wishlist = null)
     {
-        var page = Start("/ebay/", "Vinyl to buy", "I’m buying my favourite albums on vinyl. Browse eBay prices here or search Discogs for the records on my wishlist.");
+        var page = Start("/ebay/", "Vinyl to buy", "I’m buying my favourite albums on vinyl. Compare eBay listings with prices for individual vinyl editions on Discogs.");
         page.AppendLine(Shops("offers"));
         if (items.Count == 0)
         {
             page.AppendLine(unavailable ? "<p>eBay listings are temporarily unavailable.</p>" : "<p>No matching eBay listings this time.</p>");
-            return Finish(page);
+            if (wishlist is not { Count: > 0 }) return Finish(page);
         }
         page.AppendLine("""
             <form hidden class="tools">
               <select name="view" aria-label="Listing view">
-                <option value="grouped">By album</option><option value="flat">All listings</option>
+                <option value="grouped">By album</option><option value="flat">All results</option>
               </select>
-              <input type="search" aria-label="Search albums, artists or listings" placeholder="Album, artist or listing">
+              <select name="source" aria-label="Marketplace">
+                <option value="">Both sites</option><option value="ebay">eBay</option><option value="discogs">Discogs</option>
+              </select>
+              <input type="search" aria-label="Search albums, artists or listings" placeholder="Search records">
               <select name="kind" aria-label="Listing type">
-                <option value="">All formats</option><option value="auction">Auctions</option><option value="fixed">Buy It Now</option>
+                <option value="">All types</option><option value="auction">eBay auctions</option><option value="fixed">eBay Buy It Now</option>
               </select>
               <input type="number" name="budget" min="0" step="0.01" placeholder="Max £" aria-label="Maximum price in pounds">
               <select name="order" aria-label="Sort by">
@@ -144,20 +147,25 @@ public static class EbayRenderer
               </select>
               <button type="reset">Reset</button>
             </form>
-            <div class="summary"><output aria-live="polite"></output>Prices include known postage. Check current prices on eBay.</div>
+            <div class="summary"><output aria-live="polite"></output>eBay prices include known postage. Discogs shows worldwide starting prices before postage for up to two vinyl editions per album. A UK pressing can ship from abroad.
+              <p id="discogs-status" role="status">Discogs comparisons require JavaScript.</p>
+            </div>
             <div class="groups">
             """);
-        foreach (var group in items.GroupBy(i => i.Album?.AlbumId).OrderBy(g => g.First().Album?.OverallRank ?? int.MaxValue))
+        var listings = items.ToLookup(i => i.Album?.AlbumId);
+        var albums = items.Select(i => i.Album).Concat(wishlist ?? []).DistinctBy(a => a?.AlbumId);
+        foreach (var album in albums.OrderBy(a => a?.OverallRank ?? int.MaxValue))
         {
-            var album = group.First().Album;
+            var group = listings[album?.AlbumId];
             var title = album == null ? "Other listings" : E(album.AlbumName);
             var artist = album == null ? "" : E(string.Join(", ", album.Artists));
             var rank = album?.OverallRank;
             page.AppendLine($"""
-                <details class="offers" data-rank="{rank}">
+                <div class="album-result" data-rank="{rank}" data-album="{E(album?.AlbumId ?? "")}" {(group.Any() ? "" : "hidden")}>
+                <details class="offers">
                   <summary>
                     <div class="cover">{(album == null ? "" : Cover(album))}</div>
-                    <div class="identity">{(rank.HasValue ? $"<b>#{rank:00}</b>" : "")}<h2>{title}</h2>{artist}</div>
+                    <div class="identity">{(rank.HasValue ? $"<b>#{rank:00}</b>" : "")}<h2>{title}</h2><div class="artist">{artist}</div></div>
                     <div class="prices">{group.Count()} {(group.Count() == 1 ? "listing" : "listings")}</div>
                   </summary>
                 """);
@@ -170,9 +178,12 @@ public static class EbayRenderer
                     """);
             page.AppendLine("""<div class="listings">""");
             foreach (var item in group) AppendListing(page, item);
-            page.AppendLine("</div></details>");
+            page.AppendLine("</div></details></div>");
         }
-        return Finish(page.AppendLine("""</div><div class="listings flat" hidden></div>"""));
+        return Finish(page.AppendLine("""
+            </div><div class="listings flat" hidden></div>
+            <p class="page-note">This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.</p>
+            """));
     }
 
     private static void AppendListing(StringBuilder page, Row item)
@@ -193,7 +204,7 @@ public static class EbayRenderer
               <a class="listing" href="{E(item.Url)}" target="_blank" rel="noopener">
                 <div class="cover">{photo}</div>
                 <div>
-                  <div class="format">{(item.IsAuction ? "Auction" : "Buy It Now")}
+                  <div class="format">eBay · {(item.IsAuction ? "Auction" : "Buy It Now")}
             """);
         if (item.IsAuction && item.EndUtc is DateTime end)
         {

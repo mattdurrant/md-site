@@ -57,3 +57,40 @@ if (offers.Split("<details class=\"offers\"").Length != 2 || !offers.Contains("2
 VinylCollection.Match(ranked, null);
 if (ranked.Any(a => a.Owned.HasValue)) throw new Exception("Missing playlist should leave ownership unknown.");
 Console.WriteLine("Vinyl collection checks passed.");
+
+using var client = new HttpClient(new DiscogsFixture()) { BaseAddress = new Uri("https://api.discogs.com/") };
+var editions = new List<DiscogsApi.Offer>();
+await DiscogsApi.CollectAsync(client, [new("album", "A & B", "The Record")], editions, TimeSpan.Zero, default);
+if (editions is not [{ ReleaseId: 22, Price: 11.99m, Copies: 3, AlbumId: "album" }])
+    throw new Exception("Expected only the matching UK LP with a valid GBP price.");
+var combined = EbayRenderer.Render([], wishlist: ranked);
+if (!combined.Contains("data-album=\"a\"") || !combined.Contains("discogs-status"))
+    throw new Exception("Discogs-only albums must be supported even without eBay listings.");
+Console.WriteLine("Discogs edition and comparison checks passed.");
+
+sealed class DiscogsFixture : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var url = request.RequestUri!;
+        var json = url.PathAndQuery switch
+        {
+            var path when path.StartsWith("/database/search?") && path.Contains("artist=A%20%26%20B") => """
+                {"results":[
+                    {"id":1,"title":"A & B - The Record","format":["Vinyl","Single"]},
+                    {"id":2,"title":"A & B - The Record Live","format":["Vinyl","LP"]},
+                    {"id":3,"title":"Other - The Record","format":["Vinyl","LP"]},
+                    {"id":4,"title":"A & B - The Record","format":["CD","Album"]},
+                    {"id":5,"title":"A & B - The Record","format":["Vinyl","LP"],"country":"US"},
+                    {"id":22,"title":"A & B (2) - The Record","format":["Vinyl","LP"],"country":"UK","year":"1992","catno":"ABC"},
+                    {"id":22,"title":"A & B - The Record","format":["Vinyl","LP"],"country":"UK"},
+                    {"id":23,"title":"A & B - The Record","format":["Vinyl","Album"],"country":"UK"}
+                ]}
+                """,
+            "/marketplace/stats/22?curr_abbr=GBP" => """{"num_for_sale":3,"blocked_from_sale":false,"lowest_price":{"currency":"GBP","value":11.99}}""",
+            "/marketplace/stats/23?curr_abbr=GBP" => """{"num_for_sale":4,"lowest_price":{"currency":"USD","value":1}}""",
+            _ => throw new Exception($"Unexpected Discogs request: {url}")
+        };
+        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
+    }
+}

@@ -86,7 +86,7 @@ public sealed class VinylMatcher
 
     private static string WithoutArticle(string text) => text.StartsWith("the ", StringComparison.Ordinal) ? text[4..] : text;
 
-    private static string Normalize(string value)
+    internal static string Normalize(string value)
     {
         var text = value.ToLowerInvariant().Normalize(NormalizationForm.FormD);
         text = Regex.Replace(text, @"\p{Mn}|['’‘`]", "");
