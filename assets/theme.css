@@ -25,7 +25,41 @@
   --on-pine: #17372a;
 }
 input::placeholder { color: var(--muted); opacity: 1; }
-nav > :first-child { margin-right: auto; }
+.site-nav, .site-nav .brand, #site-links {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2vw, 28px);
+}
+.site-nav {
+  border-bottom: 1px solid var(--line);
+  padding: 20px 0;
+  font: 700 16px/1.5 "DM Sans", sans-serif;
+}
+.site-nav a { color: var(--ink); text-decoration: none; }
+.site-nav :is(a, button):focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+.site-nav a:hover, .site-nav a:focus-visible, .site-nav .contact,
+#site-links [aria-current] { color: var(--rust); }
+#site-links [aria-current] {
+  text-decoration: underline;
+  text-underline-offset: .4em;
+  text-decoration-thickness: 2px;
+}
+.site-nav .brand {
+  gap: 10px;
+  margin-right: auto;
+  font: 650 24px/1.1 Fraunces, Georgia, serif;
+  letter-spacing: -.05em;
+  white-space: nowrap;
+}
+.site-nav button { display: none; }
+.page-count {
+  display: block;
+  margin-top: 8px;
+  font: bold 14px/1.5 "Courier New", monospace;
+  color: var(--rust);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
 nav .theme-picker {
   position: relative;
   flex: 0 0 40px;
@@ -53,7 +87,41 @@ nav .theme-picker select {
   background: var(--field);
   color: var(--ink);
 }
-@media (max-width: 760px) {
-  nav[aria-label=Main] .theme-picker { order: -1; }
-  nav:not([aria-label=Main]) { gap: 10px; font-size: 14px; }
+@media (max-width: 1000px) {
+  .site-nav { flex-wrap: wrap; gap: 8px; padding: 14px 0; }
+  .site-nav .brand { font-size: clamp(19px, 5vw, 24px); gap: 6px; }
+  .brand svg { width: clamp(38px, 11vw, 54px); }
+  .site-nav button:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: inherit;
+    font-size: 15px;
+    color: var(--pine);
+    background: transparent;
+    border: none;
+    padding: 0 4px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .site-nav button::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .site-nav button[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
+  #site-links {
+    order: 1;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  #site-links a { padding: 10px 0; }
+  .has-menu .site-nav button[aria-expanded=false] + #site-links { display: none; }
 }

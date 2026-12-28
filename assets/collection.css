@@ -10,10 +10,9 @@ body {
 }
 a, summary { color: var(--pine); text-underline-offset: .2em; }
 a:hover, summary:hover, span, b { color: var(--rust); }
-nav, .tools, .stats { display: flex; align-items: center; gap: 1em; }
-nav, .tools { border-bottom: 1px solid var(--line); padding: 22px 0; }
-nav { justify-content: space-between; font-weight: 700; }
-nav a, .info { text-decoration: none; }
+.tools, .stats { display: flex; align-items: center; gap: 1em; }
+.tools { border-bottom: 1px solid var(--line); padding: 22px 0; }
+.info { text-decoration: none; }
 header { position: relative; padding: 5% 19% 4% 0; }
 header::after, .record {
   content: "";
@@ -64,7 +63,7 @@ footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
 .vinyl form input { margin: 0; }
 .vinyl form input[type=search] { flex: 1 1 180px; }
 .vinyl input[type=number] { width: 105px; }
-.vinyl select, .vinyl button {
+.vinyl form select, .vinyl form button {
   font: inherit;
   color: var(--pine);
   background: var(--field);
@@ -73,7 +72,7 @@ footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
   border-radius: 2em;
   cursor: pointer;
 }
-.vinyl button { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
+.vinyl form button { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
 .vinyl output { display: inline-block; color: var(--pine); font-weight: 700; margin: 16px 1em 16px 0; }
 .vinyl .summary, .listing small { font-size: 14px; color: var(--muted); }
 .vinyl .summary { padding: 16px 0; }
@@ -128,5 +127,4 @@ footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
   .shelf { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 30px 16px; }
   input { box-sizing: border-box; width: 100%; }
   .stats { gap: .5em; font-size: 13px; }
-  nav { font-size: 14px; }
 }

@@ -14,10 +14,10 @@ public static class Journal
           <link rel="stylesheet" href="../journal.css">
         </head>
         <body>
-          <nav><a href="/">← Matt Durrant</a><span>{Html.E(count)}</span></nav>
+          {Html.SiteNavigation(title)}
           <main>
             <header>
-              <h1>{Html.E(title)}<span>.</span></h1>
+              <div><h1>{Html.E(title)}<span>.</span></h1><small class="page-count">{Html.E(count)}</small></div>
               <svg viewBox="0 0 120 100" width="120" aria-hidden="true">{illustration}</svg>
             </header>
             {content}

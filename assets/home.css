@@ -15,19 +15,6 @@ a {
   text-decoration-thickness: .07em;
 }
 a:hover, a:focus-visible { color: var(--rust); text-decoration-color: currentColor; }
-nav {
-  display: flex;
-  align-items: center;
-  gap: 2.4vw;
-  padding: 22px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 16px;
-  font-weight: 700;
-}
-nav > svg { margin-right: auto; }
-[data-theme=dark] nav > svg path:last-child { stroke: var(--pine); }
-nav a { text-decoration: none; color: inherit; }
-.contact { color: var(--rust); }
 header {
   display: grid;
   grid-template-columns: 59% 34%;
@@ -103,10 +90,6 @@ small { margin-right: .6em; }
 }
 footer { border-top: 1px solid var(--line); padding: 44px 0 65px; }
 @media (max-width: 760px) {
-  nav { flex-wrap: wrap; justify-content: space-between; font-size: clamp(13px, 3.7vw, 16px); }
-  nav > svg { width: 55px; order: -2; }
-  .contact { order: -1; margin-left: auto; }
-  nav::before { content: ""; width: 100%; }
   header { display: block; padding: 36px 0 45px; }
   h1 { font-size: 12vw; }
   .print { max-width: 280px; width: 76%; margin: 45px auto 0; padding: 11px 11px 0; }

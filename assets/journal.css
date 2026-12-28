@@ -10,8 +10,7 @@ body {
 }
 a { color: var(--pine); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: .2em; }
-nav, header, .tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-nav { font-weight: 700; padding: 22px 0; border-bottom: 1px solid var(--line); }
+header, .tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 header { padding: clamp(28px, 4vw, 56px) 0; }
 header svg { width: clamp(70px, 11vw, 128px); flex-shrink: 0; }
 span, time, dt { color: var(--rust); }

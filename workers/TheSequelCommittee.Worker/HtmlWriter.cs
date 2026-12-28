@@ -56,7 +56,7 @@ public static class HtmlWriter
                 <link rel="stylesheet" href="/theme.css">
                 <link rel="stylesheet" href="journal.css"><link rel="stylesheet" href="films.css">
                 </head><body>
-                <nav><a href="./index.html">← The Sequel Committee</a><a href="/">Home</a></nav>
+                {MattSite.Core.Html.SiteNavigation("Films")}
                 <main class="films"><header><h1>{HtmlEncode(name)}<span>.</span></h1></header>
                 <p class="verdict {verdict.ToLowerInvariant()}">{verdict} by the Committee</p>
                 <h2>In release order</h2><div class="posters">
@@ -97,7 +97,8 @@ public static class HtmlWriter
 
         if (cards.Count == 0) throw new InvalidDataException("Refusing to publish an empty collection index.");
         var sorted = cards.OrderByDescending(c => c.Approved).ThenBy(c => c.Name).Select(c => c.Html);
-        var index = template.Replace("<!-- totals -->", $"{cards.Count} collections · {cards.Count(c => c.Approved)} approved")
+        var index = template.Replace("<!-- navigation -->", MattSite.Core.Html.SiteNavigation("Films"))
+            .Replace("<!-- totals -->", $"{cards.Count} collections · {cards.Count(c => c.Approved)} approved")
             .Replace("<!-- collections -->", string.Join('\n', sorted));
         await File.WriteAllTextAsync(Path.Combine(dir, "index.html"), index);
         Console.WriteLine($"Published {cards.Count} collections, {cards.Count(c => c.Approved)} approved.");

@@ -66,9 +66,10 @@ internal class Program
               <link rel="stylesheet" href="photos.css">
               <script defer src="photos.js"></script>
             </head><body>
-            <nav><a href="/">← Matt Durrant</a><span>{photos.Count} {(photos.Count == 1 ? "photo" : "photos")}</span></nav>
+            {Html.SiteNavigation("Photos")}
             <main>
-              <header><h1>Photos<span>.</span></h1>
+              <header><div><h1>Photos<span>.</span></h1>
+                <small class="page-count">{photos.Count} {(photos.Count == 1 ? "photo" : "photos")}</small></div>
                 <svg width="110" viewBox="0 0 110 80" aria-hidden="true">
                   <path fill="#285442" d="M9 16h25l7-12h28l7 12h25q6 0 6 6v49q0 6-6 6H9q-6 0-6-6V22q0-6 6-6"/>
                   <path fill="#cf562a" d="M3 34h104v28H3z"/>

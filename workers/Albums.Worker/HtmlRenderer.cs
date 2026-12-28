@@ -19,7 +19,7 @@ public static class HtmlRenderer
               <link rel="stylesheet" href="/theme.css">
               <link rel="stylesheet" href="{root}collection.css">
             </head><body>
-            <nav><a href="/">← Matt Durrant</a><a href="/ebay/">Vinyl to buy ↗</a></nav>
+            {SiteNavigation("Albums")}
             <header>
               <h1>Favourite albums<span>.</span></h1>
               <p>Ranked using my track ratings on Spotify.</p>

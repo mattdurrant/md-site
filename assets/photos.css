@@ -8,8 +8,7 @@ body {
   color: var(--ink);
   font: 16px/1.5 "DM Sans", sans-serif;
 }
-nav, header, .bar { display: flex; align-items: center; justify-content: space-between; }
-nav { border-bottom: 1px solid var(--line); padding: 22px 0; font-weight: 700; gap: 16px; }
+header, .bar { display: flex; align-items: center; justify-content: space-between; }
 a { color: var(--pine); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: .25em; }
 span { color: var(--rust); }
@@ -54,6 +53,6 @@ dialog {
 dialog::backdrop { background: rgb(21 22 17 / 97%); }
 dialog img { width: 100%; height: calc(100dvh - 144px); object-fit: contain; display: block; }
 .bar { min-height: 64px; }
-button { color: inherit; border: none; background: #ffffff19; border-radius: 50%; width: 46px; height: 46px; cursor: pointer; font-size: 26px; }
-button:hover { background: #b3441d; }
+dialog button { color: inherit; border: none; background: #ffffff19; border-radius: 50%; width: 46px; height: 46px; cursor: pointer; font-size: 26px; }
+dialog button:hover { background: #b3441d; }
 dialog a { color: inherit; }

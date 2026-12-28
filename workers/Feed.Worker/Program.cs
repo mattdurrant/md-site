@@ -8,7 +8,7 @@ internal class Program
 {
     private record FeedItem(DateTime When, string Url, string LinkText, string Source, string? ThumbUrl = null);
 
-    private const string IntroHtml = """
+    private static readonly string IntroHtml = $"""
 <!doctype html>
 <html lang="en-GB">
 <head>
@@ -20,19 +20,7 @@ internal class Program
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
-<nav aria-label="Main">
-  <svg viewBox="0 0 80 50" width="72" aria-hidden="true">
-    <path fill="#ce5329" d="M19 35a21 21 0 0 1 42 0Z"/>
-    <g fill="none" stroke-linecap="round" stroke-width="3">
-      <path stroke="#ce5329" d="M40 2v6M23 6l3 6M11 17l5 4M4 30l7 1M57 6l-3 6M69 17l-5 4M76 30l-7 1"/>
-      <path stroke="#275747" d="M3 36h74M14 42h52M29 48h22"/>
-    </g>
-  </svg>
-  <a href="/photos/">Photos</a><a href="/albums/">Albums</a>
-  <a href="/books/">Books</a><a href="/fitness/">Running</a>
-  <a href="/thesequelcommittee/">Films</a>
-  <a class="contact" href="#contact">Say hello ↓</a>
-</nav>
+{SiteNavigation("Home")}
 <main>
 <header>
   <div>

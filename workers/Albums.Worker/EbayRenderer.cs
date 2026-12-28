@@ -34,7 +34,7 @@ public static class EbayRenderer
           <link rel="stylesheet" href="collection.css">
           <script defer src="vinyl.js"></script>
         </head><body class="vinyl">
-        <nav><a href="/">← Matt Durrant</a><a href="/albums/">Favourite albums ↗</a></nav>
+        {SiteNavigation("Vinyl")}
         <header><h1>{title}<span>.</span></h1><p>{intro}</p></header>
         <main>
         """);

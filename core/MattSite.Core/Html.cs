@@ -4,6 +4,37 @@ namespace MattSite.Core;
 
 public static class Html
 {
+    public static string SiteNavigation(string section)
+    {
+        string Current(string name) => section == name ? " aria-current=\"location\"" : "";
+        string Link(string name, string path) => $"""<a href="{path}"{Current(name)}>{name}</a>""";
+
+        return $"""
+            <nav class="site-nav" aria-label="Main">
+              <a class="brand" href="/"{Current("Home")}>
+                <svg viewBox="0 0 80 50" width="54" aria-hidden="true">
+                  <path fill="#ce5329" d="M19 35a21 21 0 0 1 42 0Z"/>
+                  <g fill="none" stroke-linecap="round" stroke-width="3">
+                    <path stroke="#ce5329" d="M40 2v6M23 6l3 6M11 17l5 4M4 30l7 1M57 6l-3 6M69 17l-5 4M76 30l-7 1"/>
+                    <path stroke="var(--pine)" d="M3 36h74M14 42h52M29 48h22"/>
+                  </g>
+                </svg>
+                Matt Durrant
+              </a>
+              <button hidden type="button" aria-expanded="false" aria-controls="site-links">Menu</button>
+              <div id="site-links">
+                {Link("Photos", "/photos/")}
+                {Link("Albums", "/albums/")}
+                {Link("Vinyl", "/ebay/")}
+                {Link("Books", "/books/")}
+                {Link("Running", "/fitness/")}
+                {Link("Films", "/thesequelcommittee/")}
+                <a class="contact" href="/#contact">Say hello ↗</a>
+              </div>
+            </nav>
+            """;
+    }
+
     public static string Page(string title, string body)
     => Page(title, body, navHtml: null, showTitle: true);
 

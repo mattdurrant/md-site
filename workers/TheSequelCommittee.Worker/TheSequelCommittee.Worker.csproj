@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../core/MattSite.Core/MattSite.Core.csproj" />
     <None Update="catalogue.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../assets/films.html;../../assets/films.css;../../assets/journal.css" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

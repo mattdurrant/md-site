@@ -37,5 +37,27 @@
     apply(select.value);
     try { localStorage.setItem(key, select.value); } catch { /* Keep this page usable. */ }
   });
-  document.addEventListener('DOMContentLoaded', () => document.querySelector('nav')?.append(picker));
+  // Collapse mobile links before first paint; leave them visible without JS.
+  root.classList.add('has-menu');
+  document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.querySelector('nav');
+    if (!nav) return;
+    nav.append(picker);
+    const menu = nav.querySelector('button[aria-controls="site-links"]');
+    if (!menu) return;
+    const expanded = () => menu.getAttribute('aria-expanded') === 'true';
+    const close = () => menu.setAttribute('aria-expanded', 'false');
+    menu.hidden = false;
+    menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(!expanded())));
+    nav.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && expanded()) {
+        close();
+        menu.focus();
+      }
+    });
+    document.addEventListener('click', event => {
+      if (!nav.contains(event.target) || event.target.closest('a')) close();
+    });
+    matchMedia('(max-width: 1000px)').addEventListener('change', close);
+  });
 })();
