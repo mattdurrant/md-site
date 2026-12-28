@@ -15,6 +15,8 @@ public static class HtmlRenderer
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <title>Favourite albums · {period} · Matt Durrant</title>
+              <script src="/theme.js"></script>
+              <link rel="stylesheet" href="/theme.css">
               <link rel="stylesheet" href="{root}collection.css">
             </head><body>
             <nav><a href="/">← Matt Durrant</a><a href="/ebay/">Vinyl to buy ↗</a></nav>

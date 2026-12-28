@@ -52,6 +52,8 @@ public static class HtmlWriter
                 <!doctype html><html lang="en-GB"><head>
                 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>{HtmlEncode(name)} · The Sequel Committee</title>
+                <script src="/theme.js"></script>
+                <link rel="stylesheet" href="/theme.css">
                 <link rel="stylesheet" href="journal.css"><link rel="stylesheet" href="films.css">
                 </head><body>
                 <nav><a href="./index.html">← The Sequel Committee</a><a href="/">Home</a></nav>

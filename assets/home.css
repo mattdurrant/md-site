@@ -1,11 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,650&display=swap');
 
 body {
-  --rust: #b3441d;
-  --pine: #235844;
-  --line: #d9cebb;
-  background: #faf5e9;
-  color: #282b22;
+  background: var(--paper);
+  color: var(--ink);
   max-width: 1080px;
   margin: auto;
   padding: 0 6vw;
@@ -27,7 +24,8 @@ nav {
   font-size: 16px;
   font-weight: 700;
 }
-nav svg { margin-right: auto; }
+nav > svg { margin-right: auto; }
+[data-theme=dark] nav > svg path:last-child { stroke: var(--pine); }
 nav a { text-decoration: none; color: inherit; }
 .contact { color: var(--rust); }
 header {
@@ -47,6 +45,9 @@ h1, h2 {
 }
 h1 { font-size: min(7.35vw, 90px); margin-bottom: .42em; }
 h1 span { color: #ce5329; }
+[data-theme=dark] h1 span { color: var(--rust); }
+[data-theme=dark] .print { background: #e5dbc6; color: #235844; box-shadow: 0 12px 24px #0005; }
+[data-theme=dark] .print:hover { color: #983818; }
 .print {
   display: block;
   position: relative;
@@ -68,7 +69,7 @@ h1 span { color: #ce5329; }
   background: #e1c58ebd;
   transform: rotate(-9deg);
 }
-img { display: block; width: 100%; aspect-ratio: 4/5; object-fit: cover; background: #ebe3d4; }
+img { display: block; width: 100%; aspect-ratio: 4/5; object-fit: cover; background: var(--placeholder); }
 .print img { aspect-ratio: auto 4/5; max-height: 480px; object-fit: contain; background: transparent; }
 .print span, h3, small {
   font: 600 14px/1.6 "Courier New", monospace;
@@ -103,7 +104,7 @@ small { margin-right: .6em; }
 footer { border-top: 1px solid var(--line); padding: 44px 0 65px; }
 @media (max-width: 760px) {
   nav { flex-wrap: wrap; justify-content: space-between; font-size: clamp(13px, 3.7vw, 16px); }
-  nav svg { width: 55px; order: -2; }
+  nav > svg { width: 55px; order: -2; }
   .contact { order: -1; margin-left: auto; }
   nav::before { content: ""; width: 100%; }
   header { display: block; padding: 36px 0 45px; }

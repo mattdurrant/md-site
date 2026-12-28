@@ -24,7 +24,7 @@
   width: 100%;
   aspect-ratio: 2/3;
   object-fit: cover;
-  background: #eadfcd;
+  background: var(--placeholder);
   border-radius: 3px;
   box-shadow: 1px 3px 7px #52391926;
 }

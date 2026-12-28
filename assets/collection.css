@@ -1,11 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,650&display=swap');
 
 body {
-  --pine: #235844;
-  --rust: #b3441d;
-  --line: #d9cebb;
-  color: #282b22;
-  background: #faf5e9;
+  color: var(--ink);
+  background: var(--paper);
   font: 16px/1.5 "DM Sans", sans-serif;
   max-width: 1080px;
   margin: auto;
@@ -36,8 +33,9 @@ summary { cursor: pointer; font-weight: 700; }
 .years div { display: flex; flex-wrap: wrap; gap: .65em 1.3em; margin-top: 1em; }
 input {
   margin-left: auto;
-  border: 1px solid #998f7c;
-  background: #fffdf6;
+  border: 1px solid var(--edge);
+  background: var(--field);
+  color: var(--ink);
   padding: .6em 1em;
   font: inherit;
   border-radius: 2em;
@@ -51,10 +49,10 @@ input {
 article { overflow-wrap: anywhere; }
 .info { display: block; }
 .cover, img { width: 100%; aspect-ratio: 1; display: block; }
-.cover { background: #eee4d1; box-shadow: 0 5px 10px #52391926; }
-.stats { margin: 1.25em 0 .55em; font: bold 14px monospace; color: #665f50; }
+.cover { background: var(--placeholder); box-shadow: 0 5px 10px #52391926; }
+.stats { margin: 1.25em 0 .55em; font: bold 14px monospace; color: var(--muted); }
 strong { color: var(--pine); margin-left: auto; }
-h2 { font-size: clamp(21px, 2vw, 26px); letter-spacing: -.025em; color: #282b22; margin-bottom: .2em; }
+h2 { font-size: clamp(21px, 2vw, 26px); letter-spacing: -.025em; color: var(--ink); margin-bottom: .2em; }
 .info:hover h2 { color: var(--rust); }
 article details { margin-top: .8em; font-size: 15px; }
 ol { padding-left: 1.7em; }
@@ -69,15 +67,15 @@ footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
 .vinyl select, .vinyl button {
   font: inherit;
   color: var(--pine);
-  background: #fffdf6;
+  background: var(--field);
   padding: .6em .8em;
-  border: 1px solid #998f7c;
+  border: 1px solid var(--edge);
   border-radius: 2em;
   cursor: pointer;
 }
-.vinyl button { background: var(--pine); border-color: var(--pine); color: white; }
+.vinyl button { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
 .vinyl output { display: inline-block; color: var(--pine); font-weight: 700; margin: 16px 1em 16px 0; }
-.vinyl .summary, .listing small { font-size: 14px; color: #665f50; }
+.vinyl .summary, .listing small { font-size: 14px; color: var(--muted); }
 .vinyl .summary { padding: 16px 0; }
 .vinyl .summary output { margin-block: 0; }
 .listings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4%; }
@@ -96,7 +94,7 @@ footer { margin-top: 3em; padding: 2em 0; border-top: 1px solid var(--line); }
 .listing strong { font: 650 24px Fraunces, Georgia, serif; margin-right: .35em; }
 .format { font-size: 14px; font-weight: 700; }
 [data-kind=auction] .format { color: var(--rust); }
-.format time { display: inline-block; margin-left: .5em; color: #665f50; font-weight: 400; }
+.format time { display: inline-block; margin-left: .5em; color: var(--muted); font-weight: 400; }
 .format .urgent { background: #f7d8bf; color: #873115; padding: 1px 6px; border-radius: 4px; }
 .shops, .markets, .wanted-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
 .shops a { padding: 10px 0; text-decoration: none; font-weight: 700; }

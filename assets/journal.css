@@ -1,14 +1,11 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,650&display=swap');
 
 body {
-  --pine: #235844;
-  --rust: #b3441d;
-  --line: #d9cebb;
   margin: auto;
   max-width: 1080px;
   padding: 0 6vw 6vw;
-  background: #faf5e9;
-  color: #282b22;
+  background: var(--paper);
+  color: var(--ink);
   font: 16px/1.5 "DM Sans", sans-serif;
 }
 a { color: var(--pine); text-decoration: none; }
@@ -26,9 +23,9 @@ h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.03em; }
 output { font-weight: 700; color: var(--pine); margin-right: auto; }
 input, select {
   padding: .6em 1em;
-  background: #fffdf6;
+  background: var(--field);
   border-radius: 2em;
-  border: 1px solid #998f7c;
+  border: 1px solid var(--edge);
   color: var(--pine);
   font: inherit;
   min-width: 0;
@@ -52,7 +49,7 @@ input, select {
   overflow: hidden;
 }
 .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.books h2, h3 { color: #282b22; font-size: clamp(21px, 2vw, 26px); letter-spacing: -.025em; }
+.books h2, h3 { color: var(--ink); font-size: clamp(21px, 2vw, 26px); letter-spacing: -.025em; }
 .books a:hover h2, a.activity:hover h3 { color: var(--rust); }
 .books p { margin: .45em 0; }
 .books span { font-size: 18px; letter-spacing: .06em; }
@@ -85,6 +82,7 @@ dd { font-size: clamp(19px, 2vw, 26px); letter-spacing: -.025em; font-variant-nu
   input { flex: 1 1 120px; }
 }
 @media (max-width: 480px) {
+  h1 { font-size: min(15vw, 56px); }
   dt, time { font-size: 12px; }
   dd { font-size: clamp(15px, 4.6vw, 20px); }
   input, select { padding-inline: .6em; }

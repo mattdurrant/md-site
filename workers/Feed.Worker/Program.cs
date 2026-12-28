@@ -15,6 +15,8 @@ internal class Program
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Matt Durrant</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="home.css">
 </head>
 <body>

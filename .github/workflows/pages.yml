@@ -277,7 +277,7 @@ jobs:
           mkdir -p "${{ github.workspace }}/out"
           cp -v assets/styles.css "${{ github.workspace }}/out/styles.css" || true
           cp -v assets/albums.css "${{ github.workspace }}/out/albums.css" || true
-          cp assets/journal.css out/journal.css
+          cp assets/journal.css assets/theme.css assets/theme.js out/
 
       # ---------- Configure & Publish ----------
       - name: Configure Pages
