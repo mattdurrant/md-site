@@ -159,6 +159,7 @@ jobs:
           test -s out/albums/years/2000.html
           test -s out/ebay/index.html
           test -s out/ebay/searched-albums.html
+          test -s out/ebay/collection.html
           test -s out/ebay/collection.css
           test -s out/ebay/vinyl.js
 

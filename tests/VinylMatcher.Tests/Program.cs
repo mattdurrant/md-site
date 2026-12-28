@@ -33,3 +33,27 @@ foreach (var (artist, album, listing, expected) in cases)
         throw new Exception($"Expected match={expected} for {artist} – {album}: {listing}");
 }
 Console.WriteLine($"{cases.Length} vinyl matching checks passed.");
+
+AlbumAggregate Album(string id, string name) => AlbumAggregate.FromSpotify(new SimplifiedAlbum
+{
+    Id = id, Name = name, Artists = [new() { Name = "Example" }], ReleaseDate = "1998-01-01"
+});
+var ranked = new[] { Album("a", "Love (the) Ominous World"), Album("b", "Love"), Album("c", "Third") };
+var shelf = new[] { Album("x", "Love (Deluxe Edition)"), Album("c", "Alternate name"), Album("y", "Unranked") };
+VinylCollection.Match(ranked, shelf);
+if (!ranked.Select(a => a.Owned).SequenceEqual(new bool?[] { false, true, true }) ||
+    !shelf.Select(a => a.OverallRank).SequenceEqual(new int?[] { 2, 3, null }))
+    throw new Exception("Expected distinct titles, matching reissues, exact IDs and unranked purchases.");
+var html = EbayRenderer.RenderCollection(shelf, 2, 3);
+if (!html.Contains("2 of 3") || !html.Contains("Unranked") || !html.Contains("1998"))
+    throw new Exception("Collection shelf missing progress or album information.");
+var offers = EbayRenderer.Render([
+    new("First copy", "https://example.org/1", null, "GBP", 12, false, null, 0, ranked[0]),
+    new("Second copy", "https://example.org/2", null, "GBP", 10, true, DateTime.UtcNow.AddHours(1), null, ranked[0])
+]);
+if (offers.Split("<details class=\"offers\"").Length != 2 || !offers.Contains("2 listings")
+    || !offers.Contains("data-postage=\"unknown\"") || !offers.Contains("data-postage=\"known\""))
+    throw new Exception("Expected both listings under one album with independent postage status.");
+VinylCollection.Match(ranked, null);
+if (ranked.Any(a => a.Owned.HasValue)) throw new Exception("Missing playlist should leave ownership unknown.");
+Console.WriteLine("Vinyl collection checks passed.");

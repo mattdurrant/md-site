@@ -35,6 +35,13 @@ public static class HtmlRenderer
             """);
         if (albums.Count > 0)
         {
+            if (albums.Any(a => a.Owned.HasValue))
+                sb.AppendLine("""
+                    <select hidden id="ownership" aria-label="Vinyl ownership">
+                      <option value="">All albums</option><option value="owned">Owned on vinyl</option><option value="wanted">Wanted</option>
+                    </select>
+                    <a href="/ebay/collection.html">My collection ↗</a>
+                    """);
             sb.AppendLine($"""
                 <output aria-live="polite">{albums.Count} {(albums.Count == 1 ? "album" : "albums")}</output>
                 <input hidden type="search" placeholder="Find an album or artist" aria-label="Find an album or artist">
@@ -48,17 +55,25 @@ public static class HtmlRenderer
                 <script>
                   const search = document.querySelector('input');
                   const albums = document.querySelectorAll('article');
+                  const ownership = document.getElementById('ownership');
                   search.hidden = false;
-                  search.addEventListener('input', () => {
+                  function filter() {
                     const query = search.value.trim().toLowerCase();
                     let count = 0;
                     for (const album of albums) {
-                      album.hidden = !album.querySelector('.info').textContent.toLowerCase().includes(query);
+                      album.hidden = (ownership?.value && album.dataset.owned !== ownership.value)
+                        || !album.querySelector('.info').textContent.toLowerCase().includes(query);
                       if (!album.hidden) count++;
                     }
                     document.querySelector('output').textContent = count
                       ? `${count} ${count === 1 ? 'album' : 'albums'}` : 'No matches';
-                  });
+                  }
+                  if (ownership) {
+                    ownership.hidden = false;
+                    ownership.addEventListener('change', filter);
+                  }
+                  search.addEventListener('input', filter);
+                  filter();
                 </script>
                 """);
         }
@@ -84,9 +99,9 @@ public static class HtmlRenderer
             ? """<span class="record"></span>"""
             : $"""<img src="{E(album.ImageUrl)}" alt="" loading="lazy">""";
         sb.AppendLine($"""
-            <article>
+            <article data-owned="{(album.Owned == true ? "owned" : "wanted")}">
               <a class="info" href="{url}">
-                <div class="cover">{cover}</div>
+                <div class="cover">{cover}{(album.Owned == true ? """<span class="owned">On vinyl</span>""" : "")}</div>
                 <div class="stats"><b>#{rank:00}</b> {album.ReleaseYear} <strong>{album.Percent:0}%</strong></div>
                 <h2>{title}</h2>
                 {E(string.Join(", ", album.Artists))}

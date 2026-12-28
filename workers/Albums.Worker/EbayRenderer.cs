@@ -16,10 +16,11 @@ public static class EbayRenderer
         return $"https://www.discogs.com/sell/list?q={query}&format=Vinyl{filters}";
     }
 
-    private static string Shops(bool wishlist) => $"""
+    private static string Shops(string current) => $"""
         <div class="shops">
-          <a href="./" {(wishlist ? "" : "aria-current=\"page\"")}>eBay listings</a>
-          <a href="searched-albums.html" {(wishlist ? "aria-current=\"page\"" : "")}>Discogs &amp; eBay by album</a>
+          <a href="./" {(current == "offers" ? "aria-current=\"page\"" : "")}>eBay listings</a>
+          <a href="searched-albums.html" {(current == "wanted" ? "aria-current=\"page\"" : "")}>Wishlist</a>
+          <a href="collection.html" {(current == "owned" ? "aria-current=\"page\"" : "")}>My collection</a>
         </div>
         """;
 
@@ -41,10 +42,60 @@ public static class EbayRenderer
         <p class="page-note">Updated {DateTime.UtcNow:d MMM yyyy, HH:mm} UTC</p></main>{SiteFooter}</body></html>
         """).ToString();
 
+    private static string Cover(AlbumAggregate album) => string.IsNullOrEmpty(album.ImageUrl)
+        ? """<span class="record"></span>"""
+        : $"""<img src="{E(album.ImageUrl)}" loading="lazy" alt="">""";
+
+    public static string RenderCollection(IReadOnlyList<AlbumAggregate> shelf, int? owned, int total)
+    {
+        var page = Start("/ebay/collection.html", "My vinyl collection",
+            "One album per Spotify release in my purchased playlist. Select a cover to listen on Spotify.");
+        page.AppendLine(Shops("owned"));
+        if (!owned.HasValue) return Finish(page.AppendLine("<p>My purchased playlist is unavailable at the moment.</p>"));
+        if (total > 0)
+            page.AppendLine($"""
+                <div class="progress">
+                  <label for="owned"><strong>{owned} of {total}</strong> <a href="/albums/">favourite albums</a> on vinyl · {total - owned} to go</label>
+                  <progress id="owned" max="{total}" value="{owned}"></progress>
+                </div>
+                """);
+        if (shelf.Count == 0) return Finish(page.AppendLine("<p>No records on the shelf yet.</p>"));
+        string Leaders(IEnumerable<string> names) => string.Join(" · ", names.Where(n => n.Length > 0)
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key).Take(3).Select(g => $"{E(g.Key)} ({g.Count()})"));
+        var artists = Leaders(shelf.Select(a => a.Artists.FirstOrDefault() ?? ""));
+        var decades = Leaders(shelf.Where(a => a.ReleaseYear.HasValue).Select(a => $"{a.ReleaseYear / 10 * 10}s"));
+        if (artists.Length > 0) page.AppendLine($"<p><b>Most collected artists:</b> {artists}</p>");
+        if (decades.Length > 0) page.AppendLine($"<p><b>Top release decades:</b> {decades}</p>");
+        page.AppendLine($"""
+            <div class="tools">
+              <output aria-live="polite">{shelf.Count} albums</output>
+              <select hidden id="shelf-order" aria-label="Sort collection">
+                <option value="rank">Favourite first</option><option value="artist">Artist A–Z</option>
+                <option value="old">Oldest first</option><option value="new">Newest first</option>
+              </select>
+              <input hidden type="search" aria-label="Find an album, artist or year" placeholder="Album, artist or year">
+            </div><div class="shelf">
+            """);
+        foreach (var a in shelf.OrderBy(a => a.OverallRank ?? int.MaxValue).ThenBy(a => a.AlbumName))
+        {
+            page.AppendLine($"""
+                <article data-year="{a.ReleaseYear}" data-artist="{E(a.Artists.FirstOrDefault() ?? "")}">
+                  <a class="info" href="https://open.spotify.com/album/{E(a.AlbumId)}">
+                    <div class="cover">{Cover(a)}</div>
+                    <div class="stats">{(a.OverallRank is int rank ? $"<b>#{rank:00}</b>" : "Unranked")} {a.ReleaseYear}</div>
+                    <h2>{E(a.AlbumName)}</h2>{E(string.Join(", ", a.Artists))}
+                  </a>
+                </article>
+                """);
+        }
+        return Finish(page.AppendLine("</div>"));
+    }
+
     public static string RenderSearchList(IEnumerable<AlbumAggregate> albums)
     {
         var page = Start("/ebay/searched-albums.html", "Vinyl wishlist", "Search for vinyl from UK sellers or browse all Discogs listings worldwide. Select an album title to listen on Spotify.");
-        page.AppendLine(Shops(true));
+        page.AppendLine(Shops("wanted"));
         page.AppendLine("""
             <div class="tools">
               <output aria-live="polite"></output>
@@ -72,7 +123,7 @@ public static class EbayRenderer
     public static string Render(IReadOnlyList<Row> items, bool unavailable = false)
     {
         var page = Start("/ebay/", "Vinyl to buy", "I’m buying my favourite albums on vinyl. Browse eBay prices here or search Discogs for the records on my wishlist.");
-        page.AppendLine(Shops(false));
+        page.AppendLine(Shops("offers"));
         if (items.Count == 0)
         {
             page.AppendLine(unavailable ? "<p>eBay listings are temporarily unavailable.</p>" : "<p>No matching eBay listings this time.</p>");
@@ -80,57 +131,86 @@ public static class EbayRenderer
         }
         page.AppendLine("""
             <form hidden class="tools">
-              <input type="search" aria-label="Search listing titles" placeholder="Search listings">
+              <select name="view" aria-label="Listing view">
+                <option value="grouped">By album</option><option value="flat">All listings</option>
+              </select>
+              <input type="search" aria-label="Search albums, artists or listings" placeholder="Album, artist or listing">
               <select name="kind" aria-label="Listing type">
-                <option value="">All listings</option><option value="auction">Auctions</option><option value="fixed">Buy It Now</option>
+                <option value="">All formats</option><option value="auction">Auctions</option><option value="fixed">Buy It Now</option>
               </select>
               <input type="number" name="budget" min="0" step="0.01" placeholder="Max £" aria-label="Maximum price in pounds">
               <select name="order" aria-label="Sort by">
-                <option value="default">Auctions first</option><option value="price">Cheapest first</option><option value="end">Ending soonest</option>
+                <option value="rank">Favourite first</option><option value="default">Auctions first</option><option value="price">Cheapest first</option><option value="end">Ending soonest</option>
               </select>
               <button type="reset">Reset</button>
             </form>
             <div class="summary"><output aria-live="polite"></output>Prices include known postage. Check current prices on eBay.</div>
-            <div class="listings">
+            <div class="groups">
             """);
-        foreach (var item in items)
+        foreach (var group in items.GroupBy(i => i.Album?.AlbumId).OrderBy(g => g.First().Album?.OverallRank ?? int.MaxValue))
         {
-            string Money(decimal value) => (item.Currency == "GBP" ? "£" : E(item.Currency) + " ") +
-                value.ToString("0.00", CultureInfo.InvariantCulture);
-            var postage = item.Shipping switch
-            {
-                null => "Check postage",
-                0 => "Free postage",
-                decimal cost => $"{Money(item.Total - cost)} + {Money(cost)} postage"
-            };
-            var photo = string.IsNullOrWhiteSpace(item.ImageUrl)
-                ? """<span class="record"></span>"""
-                : $"""<img loading="lazy" src="{E(item.ImageUrl)}" alt="">""";
+            var album = group.First().Album;
+            var title = album == null ? "Other listings" : E(album.AlbumName);
+            var artist = album == null ? "" : E(string.Join(", ", album.Artists));
+            var rank = album?.OverallRank;
             page.AppendLine($"""
-                <article data-kind="{(item.IsAuction ? "auction" : "fixed")}" data-price="{item.Total.ToString(CultureInfo.InvariantCulture)}">
-                  <a class="listing" href="{E(item.Url)}" target="_blank" rel="noopener">
-                    <div class="cover">{photo}</div>
-                    <div>
-                      <div class="format">{(item.IsAuction ? "Auction" : "Buy It Now")}
+                <details class="offers" data-rank="{rank}">
+                  <summary>
+                    <div class="cover">{(album == null ? "" : Cover(album))}</div>
+                    <div class="identity">{(rank.HasValue ? $"<b>#{rank:00}</b>" : "")}<h2>{title}</h2>{artist}</div>
+                    <div class="prices">{group.Count()} {(group.Count() == 1 ? "listing" : "listings")}</div>
+                  </summary>
                 """);
-            if (item.IsAuction && item.EndUtc is DateTime end)
-            {
-                var utc = end.ToUniversalTime();
-                page.AppendLine($"""<time datetime="{utc:yyyy-MM-ddTHH:mm:ssZ}">Ends {utc:d MMM HH:mm} UTC</time>""");
-            }
-            page.AppendLine($"""
-                      </div>
-                      <h2>{E(item.Title)}</h2>
-                      <strong>{Money(item.Total)}</strong> <small>{postage}</small>
-                    </div>
-                  </a>
-                """);
-            if (item.Album is { } album)
+            if (album != null)
                 page.AppendLine($"""
-                    <a class="compare" href="{E(DiscogsUrl(album, true))}" target="_blank" rel="noopener">Search Discogs UK for {E(Program.VinylSearchTerm(album))} ↗</a>
+                    <div class="markets">
+                      <a href="{E(DiscogsUrl(album, true))}" target="_blank" rel="noopener">Discogs UK ↗</a>
+                      <a href="{E(DiscogsUrl(album, false))}" target="_blank" rel="noopener">Discogs worldwide ↗</a>
+                    </div>
                     """);
-            page.AppendLine("</article>");
+            page.AppendLine("""<div class="listings">""");
+            foreach (var item in group) AppendListing(page, item);
+            page.AppendLine("</div></details>");
         }
-        return Finish(page.AppendLine("</div>"));
+        return Finish(page.AppendLine("""</div><div class="listings flat" hidden></div>"""));
+    }
+
+    private static void AppendListing(StringBuilder page, Row item)
+    {
+        string Money(decimal value) => (item.Currency == "GBP" ? "£" : E(item.Currency) + " ") +
+            value.ToString("0.00", CultureInfo.InvariantCulture);
+        var postage = item.Shipping switch
+        {
+            null => "Check postage",
+            0 => "Free postage",
+            decimal cost => $"{Money(item.Total - cost)} + {Money(cost)} postage"
+        };
+        var photo = string.IsNullOrWhiteSpace(item.ImageUrl)
+            ? """<span class="record"></span>"""
+            : $"""<img loading="lazy" src="{E(item.ImageUrl)}" alt="">""";
+        page.AppendLine($"""
+            <article data-kind="{(item.IsAuction ? "auction" : "fixed")}" data-price="{item.Total.ToString(CultureInfo.InvariantCulture)}" data-postage="{(item.Shipping.HasValue ? "known" : "unknown")}">
+              <a class="listing" href="{E(item.Url)}" target="_blank" rel="noopener">
+                <div class="cover">{photo}</div>
+                <div>
+                  <div class="format">{(item.IsAuction ? "Auction" : "Buy It Now")}
+            """);
+        if (item.IsAuction && item.EndUtc is DateTime end)
+        {
+            var utc = end.ToUniversalTime();
+            page.AppendLine($"""<time datetime="{utc:yyyy-MM-ddTHH:mm:ssZ}">Ends {utc:d MMM HH:mm} UTC</time>""");
+        }
+        page.AppendLine($"""
+                  </div>
+                  <h2>{E(item.Title)}</h2>
+                  <strong>{Money(item.Total)}</strong> <small>{postage}</small>
+                </div>
+              </a>
+            """);
+        if (item.Album is { } album)
+            page.AppendLine($"""
+                <a class="compare" href="{E(DiscogsUrl(album, true))}" target="_blank" rel="noopener">Search Discogs UK for {E(Program.VinylSearchTerm(album))} ↗</a>
+                """);
+        page.AppendLine("</article>");
     }
 }

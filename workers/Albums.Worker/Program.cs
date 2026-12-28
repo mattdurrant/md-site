@@ -82,8 +82,7 @@ internal class Program
                     throw new InvalidOperationException($"PURCHASED_PLAYLIST_ID is not a valid Spotify playlist id: '{purchasedPlaylistIdRaw}'");
             }
 
-            var purchasedAlbumIds = new HashSet<string>(StringComparer.Ordinal);
-            var purchasedKeys = new HashSet<string>(StringComparer.Ordinal);
+            var purchased = new Dictionary<string, AlbumAggregate>(StringComparer.Ordinal);
 
             if (!string.IsNullOrWhiteSpace(purchasedPlaylistId))
             {
@@ -91,15 +90,10 @@ internal class Program
                 await foreach (var t in SpotifyApi.GetAllPlaylistTracksAsync(http, token, purchasedPlaylistId, info => Console.WriteLine(info)))
                 {
                     var aid = t.Album?.Id;
-                    if (!string.IsNullOrWhiteSpace(aid))
-                    {
-                        purchasedAlbumIds.Add(aid);
-                        var artist = t.Album?.Artists?.FirstOrDefault()?.Name ?? "";
-                        var album = t.Album?.Name ?? "";
-                        purchasedKeys.Add(MakeAlbumKey(artist, album));
-                    }
+                    if (!string.IsNullOrWhiteSpace(aid) && !purchased.ContainsKey(aid))
+                        purchased.Add(aid, AlbumAggregate.FromSpotify(t.Album!));
                 }
-                Console.WriteLine($"   ✓ Purchased: {purchasedAlbumIds.Count} album ids, {purchasedKeys.Count} keys.");
+                Console.WriteLine($"   ✓ Purchased: {purchased.Count} albums.");
             }
 
             // --- exclusion sets: tracks in Filler/Excluded playlists (URIs) + per-album excluded counts ---
@@ -161,22 +155,7 @@ internal class Program
                     var id = track.Album.Id;
                     if (!albums.TryGetValue(id, out var agg))
                     {
-                        agg = new AlbumAggregate
-                        {
-                            AlbumId = id,
-                            AlbumName = track.Album.Name ?? "",
-                            Artists = track.Album.Artists?.Select(a => a.Name ?? "").ToList() ?? new(),
-                            ImageUrl = track.Album.Images?.OrderByDescending(i => i.Width).FirstOrDefault()?.Url ?? "",
-                            Uri = track.Album.Uri ?? "",
-                            Count = 0,
-                            Score = 0,
-                            StarCounts = new() { { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 } },
-                            WeightedSum = 0.0,
-                            Denominator = 0,
-                            TotalTracks = track.Album.TotalTracks
-                        };
-                        if (track.Album.ReleaseDate is { } rd && rd.Length >= 4 && int.TryParse(rd[..4], out var year))
-                            agg.ReleaseYear = year;
+                        agg = AlbumAggregate.FromSpotify(track.Album);
                         albums[id] = agg;
                     }
                     else if (agg.TotalTracks == 0 && track.Album.TotalTracks > 0)
@@ -318,17 +297,18 @@ internal class Program
                 }
             }
 
+            VinylCollection.Match(rankedAll, purchasedPlaylistId == null ? null : purchased.Values);
             await WriteAlbumPagesAsync(cfg.OutputDir, ranked, byYear);
 
             // ===================== eBay: remove purchased THEN take 250 =====================
             var ebayLimit = EnvIntOpt("EBAY_ALBUM_LIMIT") ?? 250;
 
             // Build from the full ranked list (all eligible), remove purchased by ID OR key, then cap to limit
-            bool Owned(AlbumAggregate a) => purchasedAlbumIds.Contains(a.AlbumId) || purchasedKeys.Contains(MakeAlbumKey(a));
+            int? owned = purchasedPlaylistId == null ? null : ranked.Count(a => a.Owned == true);
             NumberSnapshots.Save(new NumberSnapshots.Music(
                 ranked.Select(a => new NumberSnapshots.Album(a.Artists.FirstOrDefault() ?? "", a.ReleaseYear)).ToArray(),
-                purchasedPlaylistId == null ? null : ranked.Count(Owned)));
-            var candidates = rankedAll.Where(a => !Owned(a)).ToList();
+                owned));
+            var candidates = rankedAll.Where(a => a.Owned != true).ToList();
 
             Console.WriteLine($"eBay: candidate albums after removing purchased: {candidates.Count}");
             Console.WriteLine($"eBay: configured post-filter limit: {ebayLimit}");
@@ -341,6 +321,8 @@ internal class Program
 
             // Write the list of albums we searched for eBay (with Spotify links)
             await WriteEbayAlbumSearchListAsync(ebayAlbums, ebayOutBase);
+            await File.WriteAllTextAsync(Path.Combine(ebayOutBase, "ebay", "collection.html"),
+                EbayRenderer.RenderCollection(purchased.Values.ToList(), owned, ranked.Count));
 
             await GenerateEbayPageAsync(http, ebayAlbums, ebayOutBase);
             // ==============================================================================
@@ -386,38 +368,6 @@ internal class Program
         for (int y = DateTime.UtcNow.Year; y >= 2000; y--)
             yield return y;
     }
-
-    private static string NormalizeAlbumTitle(string album)
-    {
-        if (string.IsNullOrWhiteSpace(album)) return "";
-        int i = album.IndexOf(" (", StringComparison.Ordinal);
-        if (i > 0) album = album[..i];
-        foreach (var sep in new[] { " - ", ": " })
-        {
-            int j = album.IndexOf(sep, StringComparison.Ordinal);
-            if (j > 0) { album = album[..j]; break; }
-        }
-        return album.Trim();
-    }
-
-    private static string Canon(string s)
-    {
-        if (string.IsNullOrWhiteSpace(s)) return "";
-        s = s.ToLowerInvariant().Replace("’", "'").Trim();
-        // keep letters/digits/space/' only
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s)
-        {
-            if (char.IsLetterOrDigit(ch) || ch == ' ' || ch == '\'') sb.Append(ch);
-        }
-        return sb.ToString();
-    }
-
-    private static string MakeAlbumKey(string artist, string album)
-        => $"{Canon(artist)} | {Canon(NormalizeAlbumTitle(album))}";
-
-    private static string MakeAlbumKey(AlbumAggregate a)
-        => MakeAlbumKey(a.Artists.FirstOrDefault() ?? "", a.AlbumName ?? "");
 
     // ---------- misc helpers ----------
     static string? EnvOpt(string name) => Environment.GetEnvironmentVariable(name);
@@ -509,6 +459,7 @@ internal class Program
 
         var ebayDir = Path.Combine(ebayOutputDir, "ebay");
         Directory.CreateDirectory(ebayDir);
+        await File.WriteAllTextAsync(Path.Combine(ebayDir, "collection.html"), EbayRenderer.RenderCollection([], null, 0));
         await File.WriteAllTextAsync(
             Path.Combine(ebayDir, "index.html"),
             EbayRenderer.Render([], unavailable: true),

@@ -75,6 +75,20 @@ public sealed class AlbumAggregate
 
     // Nice-to-have metadata
     public int? ReleaseYear { get; set; }
+    public int? OverallRank { get; set; }
+    public bool? Owned { get; set; }
+
+    public static AlbumAggregate FromSpotify(SimplifiedAlbum album) => new()
+    {
+        AlbumId = album.Id!,
+        AlbumName = album.Name ?? "",
+        Artists = album.Artists?.Select(a => a.Name ?? "").ToList() ?? [],
+        ImageUrl = album.Images?.OrderByDescending(i => i.Width).FirstOrDefault()?.Url ?? "",
+        Uri = album.Uri ?? $"spotify:album:{album.Id}",
+        ReleaseYear = album.ReleaseDate is { Length: >= 4 } date && int.TryParse(date[..4], out var year) ? year : null,
+        TotalTracks = album.TotalTracks,
+        StarCounts = new() { { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 } }
+    };
 
     // For renderer: detailed track list (Top N only, filled later)
     public List<AlbumTrackView> Tracks { get; } = new();
