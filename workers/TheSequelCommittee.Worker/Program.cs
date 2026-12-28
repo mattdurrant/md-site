@@ -12,6 +12,18 @@ internal class Program
     {
         try
         {
+            if (args is ["check-omdb"])
+            {
+                var path = Path.Combine(OUT_ROOT, "franchise_members.csv");
+                var sample = Csv.LoadMembersCsv(File.Exists(path) ? path : Path.Combine(AppContext.BaseDirectory, "catalogue.csv"));
+                int.TryParse(Environment.GetEnvironmentVariable("GITHUB_RUN_NUMBER"), out var run);
+                var report = await Omdb.CheckCoverageAsync(sample, Environment.GetEnvironmentVariable("OMDB_API_KEY"), run);
+                Console.WriteLine(report);
+                if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
+                    await File.AppendAllTextAsync(summary, $"### The Sequel Committee · OMDb check\n\n{report}\n");
+                return 0;
+            }
+
             var opt = CliOptions.Parse(args);
 
             Console.WriteLine($"[Mode] html-only={(opt.HtmlOnly ? "yes" : "no")} reuse={(opt.Reuse ? 'y' : 'n')} no-fill={(opt.NoFill ? "yes" : "no")} no-prune={(opt.NoPrune ? "yes" : "no")}");

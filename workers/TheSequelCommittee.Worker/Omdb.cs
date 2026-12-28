@@ -5,10 +5,47 @@ namespace TheSequelCommittee.Worker;
 
 public static class Omdb
 {
-    private static readonly HttpClient _http = new HttpClient
+    private static readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
-        Timeout = TimeSpan.FromSeconds(30)
+        Timeout = TimeSpan.FromSeconds(8)
     };
+
+    // Only report aggregate availability. No OMDb responses go into the Pages output or cache.
+    public static async Task<string> CheckCoverageAsync(IEnumerable<MemberRow> members, string? key, int run,
+        HttpClient? client = null)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return "OMDb check skipped: OMDB_API_KEY is missing.";
+        var films = members.Where(m => Utils.ParseDate(m.ReleaseDate) is DateTime date && date.Date <= DateTime.UtcNow.Date)
+            .Where(m => System.Text.RegularExpressions.Regex.IsMatch(m.ImdbId, @"^tt[0-9]{7,8}$"))
+            .DistinctBy(m => m.ImdbId).OrderBy(m => m.ImdbId, StringComparer.Ordinal).ToList();
+        if (films.Count == 0) return "OMDb check skipped: no released films with IMDb IDs.";
+
+        int size = Math.Min(12, films.Count);
+        int start = (int)(Math.Max(0L, (long)run - 1) * size % films.Count);
+        int matched = 0, critics = 0, imdb = 0;
+        for (int i = 0; i < size; i++)
+        {
+            if (i > 0) await Task.Delay(250);
+            var film = films[(start + i) % films.Count];
+            var (row, error) = await QueryOmdbByImdbAsync(film.MovieTmdbId, film.ImdbId, key.Trim(), client);
+            if (error != null)
+            {
+                if (error.Contains("not found", StringComparison.OrdinalIgnoreCase)) continue;
+                // Never print a request URL, response text or exception message: they could contain the key.
+                if (error.Contains("API key", StringComparison.OrdinalIgnoreCase))
+                    return "OMDb rejected the key. Check the activation email and OMDB_API_KEY.";
+                if (error.Contains("limit", StringComparison.OrdinalIgnoreCase))
+                    return "OMDb request limit reached. The check will retry on the next build.";
+                return "OMDb check interrupted: service unavailable or unexpected response.";
+            }
+            if (row.ImdbId != film.ImdbId) continue;
+            matched++;
+            if (row.RtCriticPct is >= 0 and <= 100) critics++;
+            if (row.ImdbRating100 is > 0 and <= 100) imdb++;
+        }
+        return $"Rotating sample of {size} released films: {matched} matched, {critics} with Rotten Tomatoes critic scores, " +
+            $"{imdb} with IMDb ratings. No scores saved or published.";
+    }
 
     /// <summary>
     /// Fetch ratings for the given members from OMDb, but SKIP any that already have ratings in <paramref name="existing"/>.
@@ -154,10 +191,10 @@ public static class Omdb
         );
     }
 
-    private static async Task<(MovieRatingRow row, string? errorMsg)> QueryOmdbByImdbAsync(int tmdbId, string imdbId, string apiKey)
+    private static async Task<(MovieRatingRow row, string? errorMsg)> QueryOmdbByImdbAsync(int tmdbId, string imdbId, string apiKey, HttpClient? client = null)
     {
-        var url = $"https://www.omdbapi.com/?i={Uri.EscapeDataString(imdbId)}&apikey={apiKey}";
-        return await FetchAndParseAsync(tmdbId, imdbId, url);
+        var url = $"https://www.omdbapi.com/?i={Uri.EscapeDataString(imdbId)}&apikey={Uri.EscapeDataString(apiKey)}";
+        return await FetchAndParseAsync(tmdbId, imdbId, url, client);
     }
 
     private static async Task<(MovieRatingRow row, string? errorMsg)> QueryOmdbByTitleAsync(int tmdbId, string title, int? year, string apiKey)
@@ -168,11 +205,12 @@ public static class Omdb
         return await FetchAndParseAsync(tmdbId, null, url);
     }
 
-    private static async Task<(MovieRatingRow row, string? errorMsg)> FetchAndParseAsync(int tmdbId, string? imdbIdHint, string url)
+    private static async Task<(MovieRatingRow row, string? errorMsg)> FetchAndParseAsync(int tmdbId, string? imdbIdHint, string url, HttpClient? client = null)
     {
         try
         {
-            using var resp = await _http.GetAsync(url);
+            using var resp = await (client ?? _http).GetAsync(url);
+            if ((int)resp.StatusCode == 429) return (MakeRow(tmdbId, imdbIdHint, null, null, "Request limit", null, null, 0), "Request limit");
             var json = await resp.Content.ReadAsStringAsync();
 
             using var doc = JsonDocument.Parse(json);
@@ -196,7 +234,9 @@ public static class Omdb
                 ), err);
             }
 
-            string? imdbId = root.TryGetProperty("imdbID", out var imdbProp) ? imdbProp.GetString() : imdbIdHint;
+            if (!resp.IsSuccessStatusCode || response != "True" || !root.TryGetProperty("imdbID", out var imdbProp))
+                throw new JsonException();
+            string? imdbId = imdbProp.GetString();
 
             double? imdbRating100 = null;
             if (root.TryGetProperty("imdbRating", out var imdbRatingProp))
@@ -225,7 +265,7 @@ public static class Omdb
                     var val = r.TryGetProperty("Value", out var vProp) ? vProp.GetString() : null;
                     if (string.IsNullOrWhiteSpace(src) || string.IsNullOrWhiteSpace(val)) continue;
 
-                    if (src!.Contains("Rotten Tomatoes", StringComparison.OrdinalIgnoreCase) && val!.EndsWith("%"))
+                    if (src.Equals("Rotten Tomatoes", StringComparison.OrdinalIgnoreCase) && val.EndsWith("%"))
                     {
                         if (double.TryParse(val.TrimEnd('%'), out var pct))
                             rtCrit = pct;
@@ -247,7 +287,7 @@ public static class Omdb
         }
         catch (Exception ex)
         {
-            string err = ex.GetType().Name + ": " + ex.Message;
+            string err = ex.GetType().Name;
             return (MakeRow(
                 tmdbId: tmdbId,
                 imdbId: imdbIdHint,

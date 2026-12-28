@@ -61,6 +61,14 @@ jobs:
           grep -q 'data-approved=' "$dest/index.html"
           test -n "$(find "$dest" -name '[0-9]*.html' -size +0c -print -quit)"
 
+      - name: Check OMDb ratings coverage
+        working-directory: workers/TheSequelCommittee.Worker
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
+        run: dotnet run -c Release --no-build --no-launch-profile -- check-omdb
+
       # ---------- Feed (homepage) ----------
       - name: Locate Feed worker
         id: locate_feed
