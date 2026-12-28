@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <None Include="../../assets/collection.css" Link="collection.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../assets/catalogue.js" Link="catalogue.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../assets/vinyl.js" Link="vinyl.js" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\core\MattSite.Core\MattSite.Core.csproj" />
   </ItemGroup>

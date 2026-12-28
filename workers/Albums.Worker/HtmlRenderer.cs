@@ -5,10 +5,13 @@ namespace Albums.Worker;
 
 public static class HtmlRenderer
 {
-    public static string Render(IReadOnlyList<AlbumAggregate> albums, int[] years, int? year, bool unavailable)
+    public static string Render(IReadOnlyList<AlbumAggregate> albums, int[] years, int? year, bool unavailable, int? total = null)
     {
         var root = year.HasValue ? "../" : "./";
         var period = year?.ToString() ?? "All time";
+        var intro = total > albums.Count
+            ? $"I’ve rated {total:N0} albums on Spotify, one track at a time. Here’s my top&nbsp;{albums.Count:N0}."
+            : "Ranked using my track ratings on Spotify.";
         var sb = new StringBuilder($"""
             <!doctype html>
             <html lang="en-GB"><head>
@@ -22,7 +25,7 @@ public static class HtmlRenderer
             <main id="main">
             <header>
               <h1>Favourite albums<span>.</span></h1>
-              <p>Ranked using my track ratings on Spotify.</p>
+              <p>{intro}</p>
             </header>
             <div class="tools">
               <details class="years"><summary>{period}</summary>
@@ -35,6 +38,11 @@ public static class HtmlRenderer
             """);
         if (albums.Count > 0)
         {
+            if (!year.HasValue)
+                sb.AppendLine("""
+                    <select hidden id="artist" aria-label="Artist"><option value="">All artists</option></select>
+                    <select hidden id="period" aria-label="Release decade or year"><option value="">All years</option></select>
+                    """);
             if (albums.Any(a => a.Owned.HasValue))
                 sb.AppendLine("""
                     <select hidden id="ownership" aria-label="Vinyl ownership">
@@ -43,38 +51,17 @@ public static class HtmlRenderer
                     <a href="/ebay/collection.html">My collection ↗</a>
                     """);
             sb.AppendLine($"""
-                <output aria-live="polite">{albums.Count} {(albums.Count == 1 ? "album" : "albums")}</output>
                 <input hidden type="search" placeholder="Find an album or artist" aria-label="Find an album or artist">
                 </div>
+                <output class="album-count" aria-live="polite">{albums.Count} {(albums.Count == 1 ? "album" : "albums")}</output>
                 <div class="shelf">
                 """);
             int rank = 0;
             foreach (var album in albums) AppendAlbum(sb, album, ++rank);
-            sb.AppendLine("""
+            sb.AppendLine($"""
                 </div>
-                <script>
-                  const search = document.querySelector('input');
-                  const albums = document.querySelectorAll('article');
-                  const ownership = document.getElementById('ownership');
-                  search.hidden = false;
-                  function filter() {
-                    const query = search.value.trim().toLowerCase();
-                    let count = 0;
-                    for (const album of albums) {
-                      album.hidden = (ownership?.value && album.dataset.owned !== ownership.value)
-                        || !album.querySelector('.info').textContent.toLowerCase().includes(query);
-                      if (!album.hidden) count++;
-                    }
-                    document.querySelector('output').textContent = count
-                      ? `${count} ${count === 1 ? 'album' : 'albums'}` : 'No matches';
-                  }
-                  if (ownership) {
-                    ownership.hidden = false;
-                    ownership.addEventListener('change', filter);
-                  }
-                  search.addEventListener('input', filter);
-                  filter();
-                </script>
+                <button hidden id="more" type="button">Show more albums</button>
+                <script src="{root}catalogue.js"></script>
                 """);
         }
         else
@@ -99,7 +86,7 @@ public static class HtmlRenderer
             ? """<span class="record"></span>"""
             : $"""<img src="{E(album.ImageUrl)}" alt="" loading="lazy">""";
         sb.AppendLine($"""
-            <article data-owned="{(album.Owned == true ? "owned" : "wanted")}">
+            <article data-id="{E(album.AlbumId)}" data-owned="{(album.Owned == true ? "owned" : "wanted")}">
               <a class="info" href="{url}">
                 <div class="cover">{cover}{(album.Owned == true ? """<span class="owned">On vinyl</span>""" : "")}</div>
                 <div class="stats"><b>#{rank:00}</b> {album.ReleaseYear} <strong>{album.Percent:0}%</strong></div>
@@ -110,7 +97,7 @@ public static class HtmlRenderer
         if (album.Tracks.Count > 0)
         {
             sb.AppendLine($"""<details><summary>Tracks ({album.Tracks.Count})</summary><ol>""");
-            foreach (var track in album.Tracks.OrderBy(t => t.Number))
+            foreach (var track in album.Tracks)
             {
                 sb.Append($"""<li><a href="{E(track.Url)}">{E(track.Name)}</a>""");
                 if (track.Stars is int rating)

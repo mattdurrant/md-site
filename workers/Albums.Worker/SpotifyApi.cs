@@ -185,8 +185,7 @@ public static class SpotifyApi
     }
 
     /// <summary>
-    /// Stream detailed album tracks (track_number, name, uri) with 429 backoff.
-    /// Used only for Top-N albums to render per-track links.
+    /// Optional tracklist enrichment. A rate limit ends this build's refresh.
     /// </summary>
     public static async IAsyncEnumerable<AlbumTrackItem> GetAlbumTracksDetailedAsync(
         HttpClient http, string accessToken, string albumId)
@@ -199,14 +198,7 @@ public static class SpotifyApi
             using var req = new HttpRequestMessage(HttpMethod.Get, next);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-            var res = await http.SendAsync(req);
-            if ((int)res.StatusCode == 429)
-            {
-                var retryAfter = GetRetryAfter(res);
-                await Task.Delay(TimeSpan.FromSeconds(retryAfter));
-                continue;
-            }
-
+            using var res = await http.SendAsync(req);
             res.EnsureSuccessStatusCode();
 
             using var stream = await res.Content.ReadAsStreamAsync();

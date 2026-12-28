@@ -90,6 +90,6 @@ public sealed class AlbumAggregate
         StarCounts = new() { { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 } }
     };
 
-    // For renderer: detailed track list (Top N only, filled later)
+    // Cached tracks in Spotify order, with this build's ratings and exclusions.
     public List<AlbumTrackView> Tracks { get; } = new();
 }

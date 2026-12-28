@@ -5,8 +5,8 @@ namespace MattSite.Core;
 // Workers run in separate processes. Keep these build inputs outside the published site.
 public static class NumberSnapshots
 {
-    public record Album(string Artist, int? Year);
-    public record Music(Album[] Ranked, int? Owned);
+    public record Album(string Artist, int? Year, int Score);
+    public record Music(Album[] Ranked, int? Owned, int VinylTarget, int[] TrackStars);
     public record Book(string Author, int Rating);
     public record Reading(Book[] Books, DateTime FetchedUtc, bool Stale);
     public record Gallery(DateTime[] Dates);

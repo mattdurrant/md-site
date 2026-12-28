@@ -125,6 +125,13 @@ jobs:
         shell: bash
         run: dotnet build "${{ steps.locate_albums.outputs.csproj }}" -c Release --no-restore
 
+      - name: Restore album tracklists
+        uses: actions/cache@v5
+        with:
+          path: out/albums/cache
+          key: album-tracks-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: album-tracks-v1-
+
       - name: Run Albums worker (writes /albums and /ebay)
         shell: bash
         working-directory: ${{ steps.locate_albums.outputs.projdir }}
@@ -163,6 +170,8 @@ jobs:
         shell: bash
         run: |
           test -s out/albums/index.html
+          test -s out/albums/catalogue.js
+          test -s out/albums/catalogue.json
           test -s out/albums/collection.css
           test -s out/albums/years/2000.html
           test -s out/ebay/index.html

@@ -81,7 +81,7 @@ li span { white-space: nowrap; }
 .vinyl form input { margin: 0; }
 .vinyl form input[type=search] { flex: 1 1 180px; }
 .vinyl input[type=number] { width: 105px; }
-.tools select, .vinyl form button {
+.tools select, .vinyl form button, #more {
   font: inherit;
   color: var(--pine);
   background: var(--field);
@@ -90,6 +90,12 @@ li span { white-space: nowrap; }
   border-radius: 2em;
   cursor: pointer;
 }
+.tools select { min-width: 0; max-width: min(100%, 15em); }
+.tools:has(#artist) input { flex: 1 1 225px; }
+#artist { width: 11em; text-overflow: ellipsis; }
+.album-count { display: block; margin-top: 18px; color: var(--pine); font-weight: 700; }
+.album-count + .shelf { margin-top: 18px; }
+#more:not([hidden]) { display: block; margin: 2em auto; background: var(--pine); color: var(--on-pine); }
 .vinyl form button { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
 .vinyl output { display: inline-block; color: var(--pine); font-weight: 700; margin: 16px 1em 16px 0; }
 .vinyl .summary, .listing small { font-size: 14px; color: var(--muted); }
@@ -172,6 +178,10 @@ li span { white-space: nowrap; }
   .shelf { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 680px) {
+  .tools:has(#artist) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tools:has(#artist) input, .tools .years[open] { grid-column: 1/-1; }
+  .tools:has(#artist) select { width: 100%; max-width: none; font-size: 14px; padding-inline: .45em; }
+  .tools:has(#artist) a { font-size: 14px; }
   .offers summary { grid-template-columns: 68px minmax(0,1fr) 18px; gap: 12px; }
   .offers summary::after { grid-area: 1/3; }
   .prices { grid-column: 1/-1; text-align: left; }

@@ -194,7 +194,6 @@ internal class Program
             // --- rank ALL eligible (for reuse), then slice for the main page ---
             var allEligible = albums.Values.Where(a => a.Denominator > 0).ToList();
             var rankedAll = RankOrder(allEligible).ToList();         // full ranked list
-            var totalEligible = rankedAll.Count;
             var ranked = rankedAll.Take(topN).ToList();               // main page slice
 
             // --- build Top 10 per year (from ALL eligible, not just Top N) ---
@@ -203,61 +202,23 @@ internal class Program
                 .GroupBy(a => a.ReleaseYear!.Value)
                 .ToDictionary(g => g.Key, g => RankOrder(g).Take(10).ToList());
 
-            // --- figure out which albums need detailed tracklists (union Top N + all year lists) ---
-            var detailAlbumIds = new HashSet<string>(ranked.Select(a => a.AlbumId), StringComparer.Ordinal);
-            foreach (var list in byYear.Values)
-                foreach (var a in list)
-                    detailAlbumIds.Add(a.AlbumId);
-
-            // --- cache-aware per-album tracklists WITH throttling ---
-            var cacheUrl = Environment.GetEnvironmentVariable("CACHE_URL")
-                           ?? "https://albums.mattdurrant.com/cache/albums.json";
+            var cacheUrl = EnvOpt("CACHE_URL") ?? "https://mattdurrant.com/albums/cache/albums.json";
             var cacheTtlDays = int.TryParse(Environment.GetEnvironmentVariable("CACHE_TTL_DAYS"), out var dDays) ? dDays : 30;
-            var albumCache = await LoadAlbumCacheAsync(http, cacheUrl);
+            var localCache = Path.Combine(cfg.OutputDir, "cache", "albums.json");
+            var albumCache = File.Exists(localCache) && EnvOpt("CACHE_URL") == null
+                ? JsonSerializer.Deserialize<Dictionary<string, CacheEntry>>(await File.ReadAllTextAsync(localCache)) ?? new()
+                : await LoadAlbumCacheAsync(http, cacheUrl);
 
-            var now = DateTime.UtcNow;
-            var needsFetch = new List<string>();
-            var cachedCount = 0;
-
-            foreach (var id in detailAlbumIds)
+            var limit = Math.Clamp(EnvIntOpt("DETAIL_FETCH_LIMIT") ?? 25, 0, 25);
+            var needsFetch = Tracklists.Queue(rankedAll, albumCache, DateTime.UtcNow.AddDays(-cacheTtlDays), limit);
+            Console.WriteLine($"Tracklists: {rankedAll.Count} ranked albums, fetching {needsFetch.Count}.");
+            foreach (var albumId in needsFetch)
             {
-                var a = albums[id];
-                if (albumCache.TryGetValue(id, out var entry) &&
-                    (now - entry.FetchedUtc).TotalDays <= cacheTtlDays &&
-                    entry.Tracks.Count > 0)
-                {
-                    a.Tracks.Clear();
-                    a.Tracks.AddRange(entry.Tracks.Select(t => new AlbumTrackView
-                    {
-                        Number = t.Number,
-                        Name = t.Name,
-                        Url = t.Url
-                    }));
-                    cachedCount++;
-                }
-                else
-                {
-                    needsFetch.Add(id);
-                }
-            }
-
-            Console.WriteLine($"Preparing album tracklists for {detailAlbumIds.Count} albums (cached {cachedCount}, fetch {needsFetch.Count})…");
-
-            int maxConcurrency = EnvInt("DETAIL_FETCH_CONCURRENCY", 4);
-            using var gate = new SemaphoreSlim(Math.Max(1, maxConcurrency));
-            var rnd = new Random();
-            int done = 0;
-
-            async Task FetchOneAsync(string albumId)
-            {
-                await gate.WaitAsync();
                 try
                 {
-                    var a = albums[albumId];
                     var list = new List<AlbumTrackView>();
                     await foreach (var t in SpotifyApi.GetAlbumTracksDetailedAsync(http, token, albumId))
                     {
-                        if (excludedTrackIds.Contains(t.Uri)) continue; // hide filler/excluded in display
                         list.Add(new AlbumTrackView
                         {
                             Number = t.TrackNumber,
@@ -265,45 +226,31 @@ internal class Program
                             Url = OpenTrackUrl(t.Uri)
                         });
                     }
-                    list.Sort((x, y) => x.Number.CompareTo(y.Number));
-                    a.Tracks.Clear();
-                    a.Tracks.AddRange(list);
-
-                    albumCache[albumId] = new CacheEntry
-                    {
-                        FetchedUtc = DateTime.UtcNow,
-                        Tracks = list
-                    };
-
-                    var n = Interlocked.Increment(ref done);
-                    if (n % 10 == 0 || n == needsFetch.Count)
-                        Console.WriteLine($"   fetched {n}/{needsFetch.Count} albums…");
-
-                    await Task.Delay(100 + rnd.Next(50)); // tiny jitter, be polite
+                    if (list.Count > 0) albumCache[albumId] = new CacheEntry { FetchedUtc = DateTime.UtcNow, Tracks = list };
+                    else albumCache[albumId].RetryAfterUtc = DateTime.UtcNow.AddDays(7);
+                    await Task.Delay(300);
                 }
-                finally
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
                 {
-                    gate.Release();
+                    Console.WriteLine($"::warning::Keeping cached tracks for {albumId} ({ex.GetType().Name}).");
+                    if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests }) break;
+                    albumCache[albumId].RetryAfterUtc = DateTime.UtcNow.AddDays(1);
+                    if (ex is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) break;
                 }
             }
-
-            var tasks = needsFetch.Select(FetchOneAsync).ToArray();
-            if (tasks.Length > 0) await Task.WhenAll(tasks);
-            Console.WriteLine("   done fetching album tracklists.");
-
-            // --- apply latest star values to displayed tracks (for ★ glyphs) ---
-            foreach (var id in detailAlbumIds)
+            foreach (var a in rankedAll)
             {
-                var a = albums[id];
-                foreach (var t in a.Tracks)
+                if (!albumCache.TryGetValue(a.AlbumId, out var entry)) continue;
+                foreach (var t in entry.Tracks)
                 {
                     var key = ToSpotifyTrackUriKey(t.Url);
-                    if (key is not null && ratedTrackStars.TryGetValue(key, out var s)) t.Stars = s;
+                    t.Stars = key != null && ratedTrackStars.TryGetValue(key, out var s) ? s : null;
+                    if (key != null && !excludedTrackIds.Contains(key)) a.Tracks.Add(t);
                 }
             }
 
             VinylCollection.Match(rankedAll, purchasedPlaylistId == null ? null : purchased.Values);
-            await WriteAlbumPagesAsync(cfg.OutputDir, ranked, byYear);
+            await WriteAlbumPagesAsync(cfg.OutputDir, ranked, byYear, catalogue: rankedAll);
 
             // ===================== eBay: remove purchased THEN take 250 =====================
             var ebayLimit = EnvIntOpt("EBAY_ALBUM_LIMIT") ?? 250;
@@ -311,8 +258,9 @@ internal class Program
             // Build from the full ranked list (all eligible), remove purchased by ID OR key, then cap to limit
             int? owned = purchasedPlaylistId == null ? null : ranked.Count(a => a.Owned == true);
             NumberSnapshots.Save(new NumberSnapshots.Music(
-                ranked.Select(a => new NumberSnapshots.Album(a.Artists.FirstOrDefault() ?? "", a.ReleaseYear)).ToArray(),
-                owned));
+                rankedAll.Select(a => new NumberSnapshots.Album(a.Artists.FirstOrDefault() ?? "", a.ReleaseYear,
+                    (int)Math.Round(a.Percent, MidpointRounding.AwayFromZero))).ToArray(),
+                owned, ranked.Count, Enumerable.Range(1, 5).Select(n => rankedAll.Sum(a => a.StarCounts.GetValueOrDefault(n))).ToArray()));
             var candidates = rankedAll.Where(a => a.Owned != true).ToList();
 
             Console.WriteLine($"eBay: candidate albums after removing purchased: {candidates.Count}");
@@ -355,14 +303,17 @@ internal class Program
            .ThenBy(a => a.AlbumName);
 
     private static async Task WriteAlbumPagesAsync(string dir, List<AlbumAggregate> ranked,
-        Dictionary<int, List<AlbumAggregate>> byYear, bool unavailable = false)
+        Dictionary<int, List<AlbumAggregate>> byYear, bool unavailable = false, List<AlbumAggregate>? catalogue = null)
     {
         var yearsDir = Path.Combine(dir, "years");
         Directory.CreateDirectory(yearsDir);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "collection.css"), Path.Combine(dir, "collection.css"), true);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "catalogue.js"), Path.Combine(dir, "catalogue.js"), true);
+        catalogue ??= ranked;
+        await Tracklists.WriteIndexAsync(dir, catalogue);
         var years = GetRenderedYears().ToArray();
         await File.WriteAllTextAsync(Path.Combine(dir, "index.html"),
-            HtmlRenderer.Render(ranked, years, null, unavailable));
+            HtmlRenderer.Render(ranked, years, null, unavailable, catalogue.Count));
         foreach (var year in years)
         {
             await File.WriteAllTextAsync(Path.Combine(yearsDir, $"{year}.html"),
@@ -475,12 +426,6 @@ internal class Program
     }
 
     // ---- very-lightweight album track cache persisted to out/cache/albums.json ----
-    private sealed class CacheEntry
-    {
-        public DateTime FetchedUtc { get; set; }
-        public List<AlbumTrackView> Tracks { get; set; } = new();
-    }
-
     private static async Task<Dictionary<string, CacheEntry>> LoadAlbumCacheAsync(HttpClient http, string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return new();

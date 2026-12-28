@@ -23,7 +23,7 @@ internal static class Numbers
             body.AppendLine($"""<section id="{id}">{content}</section>""");
         }
 
-        if (music?.Ranked.Length > 0) Include("music", "Ranked albums", music.Ranked.Length, Albums(music));
+        if (music?.Ranked.Length > 0) Include("music", "Albums rated", music.Ranked.Length, Albums(music));
         if (reading?.Books.Length > 0) Include("reading", "Books on file", reading.Books.Length, Books(reading));
         if (gallery?.Dates.Length > 0) Include("camera", "Photos", gallery.Dates.Length, Photos(gallery.Dates));
         if (log?.Runs.Count > 0) Include("running", "Runs logged", log.Runs.Count, Running(log));
@@ -68,26 +68,29 @@ internal static class Numbers
             .OrderByDescending(g => g.Key).Select(g => (Year: g.Key, Count: g.Count())).ToArray();
         var decades = years.GroupBy(y => y.Year / 10 * 10).OrderBy(g => g.Key)
             .Select(g => (Label: $"{g.Key}s", Count: g.Sum(y => y.Count))).ToArray();
-        var headline = $"Who keeps turning up in my top {music.Ranked.Length}?";
+        var headline = "Who keeps turning up in my ratings?";
         if (decades.Length > 1)
         {
             var lead = decades.MaxBy(d => d.Count);
             if (decades.Count(d => d.Count == lead.Count) == 1)
-                headline = $"The {lead.Label} win with {lead.Count} of my top {music.Ranked.Length} albums.";
+                headline = $"The {lead.Label} win with {lead.Count:N0} of the {music.Ranked.Length:N0} albums I’ve rated.";
         }
         var vinyl = "";
         if (music.Owned is int owned)
         {
-            var total = music.Ranked.Length;
+            var total = music.VinylTarget;
             vinyl = $"""
                 <div class="vinyl-progress">
-                  <h3>On the record shelf</h3>
+                  <h3>On the record shelf · My top {total}</h3>
                   <p><strong>{owned} of {total}</strong> matched my purchased playlist. {total - owned} still to go.</p>
                   <div class="track" aria-hidden="true"><i style="width:{Width(owned, total)}"></i></div>
                   <a href="/ebay/">Go record hunting ↗</a>
                 </div>
                 """;
         }
+        var scores = Enumerable.Range(0, 5).Reverse().Select(i =>
+            (i == 4 ? "80–100%" : $"{20*i}–{20*i+19}%", music.Ranked.Count(a => Math.Min(4, a.Score / 20) == i)));
+        var stars = music.TrackStars.Select((count, i) => (i == 0 ? "1 star" : $"{i+1} stars", count)).Reverse();
         return $"""
             <h2><a href="/albums/">Favourite albums ↗</a></h2>
             <p>{headline} Each album counts once, by its first credited artist and Spotify release year. Reissues can sneak into later decades.</p>
@@ -95,8 +98,12 @@ internal static class Numbers
               {Bars("Most appearances", artists)}
               {Bars("Release decades", decades)}
             </div>
+            <div class="pair">
+              {Bars("Album scores", scores)}
+              {Bars($"{music.TrackStars.Sum():N0} rated tracks", stars)}
+            </div>
             {vinyl}
-            {Breakdown("See the breakdown by release year", "Albums in my favourites", years.Select(y => (y.Year.ToString(), y.Count)))}
+            {Breakdown("See the breakdown by release year", "Albums rated", years.Select(y => (y.Year.ToString(), y.Count)))}
             """;
     }
 

@@ -68,6 +68,35 @@ if (!combined.Contains("data-album=\"a\"") || !combined.Contains("discogs-status
     throw new Exception("Discogs-only albums must be supported even without eBay listings.");
 Console.WriteLine("Discogs edition and comparison checks passed.");
 
+var catalogue = Enumerable.Range(1, 301).Select(n => Album($"id{n}", $"Record {n}")).ToList();
+var cache = new Dictionary<string, CacheEntry>();
+var cutoff = DateTime.UtcNow.AddDays(-30);
+var first = Tracklists.Queue(catalogue, cache, cutoff, 25);
+if (first.Count != 25 || first[^1] != "id25") throw new Exception("Cold cache must respect the album budget.");
+cache["id1"] = new() { Tracks = [new()], FetchedUtc = DateTime.UtcNow };
+cache["id2"] = new() { Tracks = [new()], FetchedUtc = cutoff.AddDays(-1) };
+catalogue.Add(Album("new", "Another record"));
+var next = Tracklists.Queue(catalogue, cache, cutoff, 25);
+if (next.Count != 25 || next[0] != "new" || next.Contains("id1") || !next.Contains("id2"))
+    throw new Exception("Prioritise new ratings and rotate old entries while retaining recent tracks.");
+VinylCollection.Match(catalogue, [catalogue[^1]]);
+catalogue[^1].Tracks.Add(new() { Name = "Last track", Stars = 5 });
+var folder = Directory.CreateTempSubdirectory();
+try
+{
+    await Tracklists.WriteIndexAsync(folder.FullName, catalogue);
+    using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(folder.FullName, "catalogue.json")));
+    var last = index.RootElement[301];
+    if (last.GetProperty("rank").GetInt32() != 302 || !last.GetProperty("owned").GetBoolean()
+        || !File.ReadAllText(Path.Combine(folder.FullName, "tracks", $"{last.GetProperty("file")}.json")).Contains("Last track"))
+        throw new Exception("Albums beyond the initial shelf must keep their rank, ownership and tracks.");
+    var page = HtmlRenderer.Render(catalogue.Take(250).ToList(), [], null, false, catalogue.Count);
+    if (!page.Contains("302 albums") || page.Contains("Another record") || !page.Contains("top&nbsp;250"))
+        throw new Exception("Only the first 250 should be rendered initially.");
+}
+finally { folder.Delete(true); }
+Console.WriteLine("Catalogue and tracklist budget checks passed.");
+
 sealed class DiscogsFixture : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -20,6 +20,8 @@
 .numbers section { padding-top: clamp(28px, 4vw, 48px); }
 .numbers section + section { border-top: 1px solid var(--line); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 6%; }
+.pair + .pair { margin-top: 28px; }
+#music .bars li { grid-template-columns: minmax(90px, 36%) 1fr 6ch; }
 .bars { padding: 0; margin: 0; list-style: none; }
 .bars li {
   display: grid;
