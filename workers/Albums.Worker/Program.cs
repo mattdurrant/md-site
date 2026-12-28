@@ -324,10 +324,11 @@ internal class Program
             var ebayLimit = EnvIntOpt("EBAY_ALBUM_LIMIT") ?? 250;
 
             // Build from the full ranked list (all eligible), remove purchased by ID OR key, then cap to limit
-            var candidates = rankedAll
-                .Where(a => !purchasedAlbumIds.Contains(a.AlbumId)
-                         && !purchasedKeys.Contains(MakeAlbumKey(a)))
-                .ToList();
+            bool Owned(AlbumAggregate a) => purchasedAlbumIds.Contains(a.AlbumId) || purchasedKeys.Contains(MakeAlbumKey(a));
+            NumberSnapshots.Save(new NumberSnapshots.Music(
+                ranked.Select(a => new NumberSnapshots.Album(a.Artists.FirstOrDefault() ?? "", a.ReleaseYear)).ToArray(),
+                purchasedPlaylistId == null ? null : ranked.Count(Owned)));
+            var candidates = rankedAll.Where(a => !Owned(a)).ToList();
 
             Console.WriteLine($"eBay: candidate albums after removing purchased: {candidates.Count}");
             Console.WriteLine($"eBay: configured post-filter limit: {ebayLimit}");

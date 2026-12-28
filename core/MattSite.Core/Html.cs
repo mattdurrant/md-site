@@ -69,6 +69,7 @@ public static class Html
                 {Link("Books", "/books/")}
                 {Link("Running", "/fitness/")}
                 {Link("Films", "/thesequelcommittee/")}
+                {Link("Numbers", "/numbers/")}
                 <a class="contact" href="/#contact">Say hello ↗</a>
               </div>
             </nav>

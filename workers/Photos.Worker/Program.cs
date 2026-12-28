@@ -39,6 +39,7 @@ internal class Program
             }
             foreach (var asset in new[] { "photos.css", "photos.js" })
                 File.Copy(Path.Combine(AppContext.BaseDirectory, asset), Path.Combine(outDir, asset), true);
+            NumberSnapshots.Save(new NumberSnapshots.Gallery(gallery.Select(p => p.Date.Date).ToArray()));
             await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(gallery));
 
             Console.WriteLine($"Photos: wrote {Path.Combine(outDir, "index.html")} ({rows.Count} images).");

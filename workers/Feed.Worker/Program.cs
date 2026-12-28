@@ -36,6 +36,14 @@ internal class Program
             var outputBase = Environment.GetEnvironmentVariable("OUTPUT_DIR") ?? "out";
             var outDir = Path.Combine(outputBase);
             Directory.CreateDirectory(outDir);
+            if (args is ["--numbers"])
+            {
+                var folder = Environment.GetEnvironmentVariable("NUMBERS_DIR")
+                    ?? throw new InvalidOperationException("Set NUMBERS_DIR to the worker snapshots directory.");
+                var target = Directory.CreateDirectory(Path.Combine(outDir, "numbers"));
+                await File.WriteAllTextAsync(Path.Combine(target.FullName, "index.html"), Numbers.Render(folder));
+                return 0;
+            }
             if (args is ["--sitemap"])
             {
                 WriteSitemap(outDir);

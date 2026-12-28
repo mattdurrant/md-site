@@ -12,6 +12,7 @@ internal class Program
         Directory.CreateDirectory(outDir);
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var log = await RunLog.LoadAsync(http);
+        NumberSnapshots.Save(log);
         await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(log));
         Console.WriteLine($"Fitness: wrote {log.Runs.Count} runs (archive: {log.Archived}).");
     }

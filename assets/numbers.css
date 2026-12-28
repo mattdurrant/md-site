@@ -1,0 +1,59 @@
+.numbers { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.numbers h1 { font-size: clamp(40px, 7.5vw, 90px); text-wrap: balance; }
+.numbers h2 { font-size: clamp(32px, 4.5vw, 52px); }
+.numbers h3 { margin: 0 0 16px; }
+.numbers p { max-width: 68ch; margin: 12px 0 24px; font-size: clamp(17px, 1.6vw, 20px); }
+.numbers header p { margin-bottom: 0; }
+.totals, .records { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px; }
+.totals { border-block: 2px dashed var(--line); padding-block: 28px; }
+.totals a, .records dt {
+  font: 700 14px/1.4 "Courier New", monospace;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.totals strong {
+  display: block;
+  font: 650 clamp(44px, 6vw, 74px)/1.15 Fraunces, Georgia, serif;
+  letter-spacing: -.055em;
+  color: var(--rust);
+}
+.numbers section { padding-top: clamp(28px, 4vw, 48px); }
+.numbers section + section { border-top: 1px solid var(--line); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 6%; }
+.bars { padding: 0; margin: 0; list-style: none; }
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(90px, 36%) 1fr 3ch;
+  gap: 12px;
+  align-items: center;
+  padding-block: 6px;
+}
+.bars b { font-weight: 600; }
+.bars strong { text-align: right; }
+.track { background: var(--placeholder); height: 13px; border-radius: 3px; }
+.track i { display: block; height: 100%; background: var(--pine); border-radius: inherit; }
+.pair > :last-child .track i { background: var(--rust); }
+.vinyl-progress {
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--rust);
+  background: var(--field);
+  margin-top: 28px;
+  padding: 24px;
+}
+.vinyl-progress p { margin: 0 0 14px; }
+.vinyl-progress a { display: inline-block; font-weight: 700; margin-top: 14px; }
+.numbers summary { cursor: pointer; font-weight: 700; color: var(--pine); padding-top: 24px; }
+.numbers details[open] summary { margin-bottom: 18px; }
+.numbers summary:hover { text-decoration: underline; }
+.numbers dd a { text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 800px) {
+  .pair { grid-template-columns: 1fr; }
+  .totals, .records { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
+  .totals a, .records dt { font-size: 12px; }
+  .numbers dd { font-size: clamp(19px, 4vw, 26px); }
+}
+@media (max-width: 520px) {
+  .numbers header { position: relative; display: block; }
+  .numbers header svg { position: absolute; right: 0; top: 32px; width: 21%; }
+  .numbers h1 { max-width: 75%; font-size: 11vw; }
+}

@@ -29,6 +29,7 @@ jobs:
         run: |
           echo "DOTNET_CLI_TELEMETRY_OPTOUT=1" >> $GITHUB_ENV
           echo "DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1" >> $GITHUB_ENV
+          echo "NUMBERS_DIR=$RUNNER_TEMP/numbers-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
 
       - name: Show repo layout
         shell: bash
@@ -277,10 +278,15 @@ jobs:
           mkdir -p "${{ github.workspace }}/out"
           cp -v assets/styles.css "${{ github.workspace }}/out/styles.css" || true
           cp -v assets/albums.css "${{ github.workspace }}/out/albums.css" || true
-          cp assets/journal.css assets/theme.css assets/theme.js out/
+          cp assets/journal.css assets/theme.css assets/theme.js assets/numbers.css out/
           cp assets/favicon.svg assets/favicon.png assets/apple-touch-icon.png out/
           cp -r assets/share out/
           test -s out/404.html
+
+      - name: Build By the numbers
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/out
+        run: dotnet run --project "${{ steps.locate_feed.outputs.csproj }}" -c Release --no-build --no-launch-profile -- --numbers
 
       - name: Check canonical URLs and build sitemap
         env:

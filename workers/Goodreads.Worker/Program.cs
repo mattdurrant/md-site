@@ -92,6 +92,9 @@ internal class Program
                 </g>
                 """;
             var count = shelf.Books.Count;
+            NumberSnapshots.Save(new NumberSnapshots.Reading(
+                shelf.Books.Select(b => new NumberSnapshots.Book(b.Author, b.Rating)).ToArray(),
+                shelf.FetchedUtc, shelf.Stale));
             var html = Journal.Page("Books", count == 1 ? "1 book" : $"{count} books", illustration, body.ToString());
 
             var outPath = Path.Combine(outDir, "index.html");
