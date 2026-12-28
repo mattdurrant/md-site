@@ -463,36 +463,8 @@ internal class Program
         return decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : @default;
     }
 
-    // Build more matchable eBay queries: strip edition suffixes/parentheses
     internal static string VinylSearchTerm(AlbumAggregate album) =>
-        $"{album.Artists.FirstOrDefault()?.Trim()} {NormalizeAlbumTitle(album.AlbumName)}".Trim().Replace('’', '\'');
-
-    // Extra heuristic to keep vinyl, ditch CDs/cassettes/DVDs
-    private static bool LooksLikeVinylTitle(string? title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return false;
-        var t = title.ToLowerInvariant();
-
-        // hard excludes
-        if (t.Contains(" cd ") || t.EndsWith(" cd") || t.StartsWith("cd ") || t.Contains(" compact disc")) return false;
-        if (t.Contains("cassette") || t.Contains("tape") || t.Contains("minidisc") || t.Contains(" md ")) return false;
-        if (t.Contains("dvd") || t.Contains("blu-ray") || t.Contains("vhs")) return false;
-
-        // reject obvious 7" singles
-        if (t.Contains("7\"") || t.Contains("7”") || t.Contains(" 7in") || t.Contains(" 7 in") || t.Contains("7-inch") || t.Contains(" 7 inch"))
-            return false;
-
-        // inklings of vinyl
-        if (t.Contains("vinyl")) return true;
-
-        // common LP hints (avoid “help”, etc.)
-        if (t.Contains(" lp ") || t.EndsWith(" lp") || t.StartsWith("lp ") || t.Contains("(lp")) return true;
-
-        // sizes often present on listings (12/10 only)
-        if (t.Contains("12\"") || t.Contains("10\"")) return true;
-
-        return false;
-    }
+        $"{album.Artists.FirstOrDefault()?.Trim()} {VinylMatcher.BaseTitle(album.AlbumName)}".Trim().Replace('’', '\'');
 
     private static string OpenTrackUrl(string uri)
     {
@@ -624,6 +596,7 @@ internal class Program
             await gate.WaitAsync();
             try
             {
+                var matcher = new VinylMatcher(q.Album.Artists.FirstOrDefault() ?? "", q.Album.AlbumName);
                 await foreach (var item in EbayApi.SearchAuctionsAsync(
                     http,
                     ebayToken,
@@ -656,7 +629,7 @@ internal class Program
                         continue; // ignore other listing types
                     }
 
-                    if (!LooksLikeVinylTitle(item.Title)) continue;
+                    if (!matcher.Matches(item.Title)) continue;
 
                     var key = string.IsNullOrWhiteSpace(item.ItemId) ? item.WebUrl : item.ItemId;
                     bag.TryAdd(key, (item, q.Album, isAuction));
