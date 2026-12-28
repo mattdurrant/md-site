@@ -25,6 +25,30 @@
   --on-pine: #17372a;
 }
 input::placeholder { color: var(--muted); opacity: 1; }
+.skip {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  padding: 12px;
+  background: var(--field);
+  transform: translateY(-150%);
+}
+.skip:focus { transform: none; }
+:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+.page-note { font-size: 14px; margin-top: 36px; color: var(--muted); }
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px clamp(12px, 3vw, 32px);
+  margin-top: 48px;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  font: 700 14px/1.5 "DM Sans", sans-serif;
+}
+.site-footer a { padding: 10px 0; text-decoration: none; }
+.site-footer a:first-child { margin-right: auto; color: var(--ink); }
+.site-footer a:hover { text-decoration: underline; }
 .site-nav, .site-nav .brand, #site-links {
   display: flex;
   align-items: center;

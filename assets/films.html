@@ -3,15 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The Sequel Committee · Matt Durrant</title>
-  <script src="/theme.js"></script>
-  <link rel="stylesheet" href="/theme.css">
+  <!-- head -->
   <link rel="stylesheet" href="journal.css">
   <link rel="stylesheet" href="films.css">
 </head>
 <body>
   <!-- navigation -->
-  <main class="films">
+  <main id="main" class="films">
     <header>
       <h1>The Sequel Committee<span>.</span></h1>
       <svg viewBox="0 0 120 100" width="120" aria-hidden="true">
@@ -46,8 +44,9 @@
     </div>
     <div class="series" id="all"><!-- collections --></div>
     <!-- charts -->
-    <footer>This product uses the <a href="https://www.themoviedb.org/">TMDB</a> API but is not endorsed or certified by TMDB.</footer>
+    <p class="page-note">This product uses the <a href="https://www.themoviedb.org/">TMDB</a> API but is not endorsed or certified by TMDB.</p>
   </main>
+  <!-- footer -->
   <script>
     const search = document.querySelector('input');
     const verdict = document.querySelector('.tools select');

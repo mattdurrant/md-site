@@ -278,6 +278,14 @@ jobs:
           cp -v assets/styles.css "${{ github.workspace }}/out/styles.css" || true
           cp -v assets/albums.css "${{ github.workspace }}/out/albums.css" || true
           cp assets/journal.css assets/theme.css assets/theme.js out/
+          cp assets/favicon.svg assets/favicon.png assets/apple-touch-icon.png out/
+          cp -r assets/share out/
+          test -s out/404.html
+
+      - name: Check canonical URLs and build sitemap
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/out
+        run: dotnet run --project "${{ steps.locate_feed.outputs.csproj }}" -c Release --no-build --no-launch-profile -- --sitemap
 
       # ---------- Configure & Publish ----------
       - name: Configure Pages

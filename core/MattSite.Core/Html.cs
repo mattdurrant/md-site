@@ -4,12 +4,52 @@ namespace MattSite.Core;
 
 public static class Html
 {
+    public const string Origin = "https://mattdurrant.com";
+    public static string PageHead(string path, string title, string description)
+    {
+        var section = path.Split('/')[1];
+        var image = section is "" or "404.html" ? "home" : section;
+        var url = E(Origin + path);
+        var indexing = path == "/404.html" ? """<meta name="robots" content="noindex">"""
+            : $"""<link rel="canonical" href="{url}">""";
+        return $"""
+            <title>{E(title)}</title>
+            <meta name="description" content="{E(description)}">
+            {indexing}
+            <meta property="og:type" content="website">
+            <meta property="og:site_name" content="Matt Durrant">
+            <meta property="og:url" content="{url}">
+            <meta property="og:title" content="{E(title)}">
+            <meta property="og:description" content="{E(description)}">
+            <meta property="og:image" content="{Origin}/share/{image}.png">
+            <meta property="og:image:width" content="1200">
+            <meta property="og:image:height" content="630">
+            <meta name="twitter:card" content="summary_large_image">
+            <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+            <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+            <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+            <script src="/theme.js"></script>
+            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&amp;family=Fraunces:opsz,wght@9..144,650&amp;display=swap">
+            <link rel="stylesheet" href="/theme.css">
+            """;
+    }
+
+    public const string SiteFooter = """
+        <footer class="site-footer">
+          <a href="/">Matt Durrant</a>
+          <a href="/#contact">Say hello</a>
+          <a href="#top">Back to top ↑</a>
+        </footer>
+        """;
+
     public static string SiteNavigation(string section)
     {
         string Current(string name) => section == name ? " aria-current=\"location\"" : "";
         string Link(string name, string path) => $"""<a href="{path}"{Current(name)}>{name}</a>""";
 
         return $"""
+            <a class="skip" href="#main">Skip to content</a>
             <nav class="site-nav" aria-label="Main">
               <a class="brand" href="/"{Current("Home")}>
                 <svg viewBox="0 0 80 50" width="54" aria-hidden="true">

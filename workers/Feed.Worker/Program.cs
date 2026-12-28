@@ -1,5 +1,6 @@
 ﻿using MattSite.Core;
 using System.Text;
+using System.Xml.Linq;
 using static MattSite.Core.Html;
 
 namespace Feed.Worker;
@@ -14,14 +15,12 @@ internal class Program
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Matt Durrant</title>
-  <script src="/theme.js"></script>
-  <link rel="stylesheet" href="/theme.css">
+  {PageHead("/", "Matt Durrant", "Photos from my phone, books I’ve read, favourite albums, records I’m hunting for and the occasional strongly held opinion about sequels.")}
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
 {SiteNavigation("Home")}
-<main>
+<main id="main">
 <header>
   <div>
     <h1>Matt Durrant<span>.</span></h1>
@@ -30,13 +29,18 @@ internal class Program
   </div>
 """;
 
-    static async Task<int> Main()
+    static async Task<int> Main(string[] args)
     {
         try
         {
             var outputBase = Environment.GetEnvironmentVariable("OUTPUT_DIR") ?? "out";
             var outDir = Path.Combine(outputBase);
             Directory.CreateDirectory(outDir);
+            if (args is ["--sitemap"])
+            {
+                WriteSitemap(outDir);
+                return 0;
+            }
 
             var wantPhotos = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DROPBOX_REFRESH_TOKEN"));
             var wantBooks = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GOODREADS_RSS_URL"));
@@ -100,6 +104,22 @@ internal class Program
 
             File.Copy(Path.Combine(AppContext.BaseDirectory, "home.css"), Path.Combine(outDir, "home.css"), true);
             await File.WriteAllTextAsync(Path.Combine(outDir, "index.html"), Render(feed, books));
+            await File.WriteAllTextAsync(Path.Combine(outDir, "404.html"), $"""
+                <!doctype html><html lang="en-GB"><head>
+                <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+                {PageHead("/404.html", "Page not found · Matt Durrant", "That page seems to have gone missing.")}
+                <link rel="stylesheet" href="/home.css">
+                </head><body>
+                {SiteNavigation("")}
+                <main id="main" class="lost">
+                  <h1>404<span>.</span></h1>
+                  <h2>I’ve clearly put this somewhere safe.</h2>
+                  <p>Which means I can’t find it either.</p>
+                  <p><a href="/">Back home</a> or <a href="/thesequelcommittee/?view=worst">see who made a worse decision</a>.</p>
+                </main>
+                {SiteFooter}
+                </body></html>
+                """);
 
 
             Console.WriteLine($"Feed: wrote {Path.Combine(outDir, "index.html")} ({feed.Count} items).");
@@ -110,6 +130,26 @@ internal class Program
             Console.Error.WriteLine("❌ " + ex);
             return 1;
         }
+    }
+
+    private static void WriteSitemap(string root)
+    {
+        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+        var map = new XElement(ns + "urlset");
+        foreach (var file in Directory.EnumerateFiles(root, "*.html", SearchOption.AllDirectories).Order())
+        {
+            var path = "/" + Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (path == "/404.html") continue;
+            if (path.EndsWith("/index.html")) path = path[..^"index.html".Length];
+            var url = Origin + path;
+            if (!File.ReadAllText(file).Contains($"rel=\"canonical\" href=\"{url}\""))
+                throw new InvalidDataException($"Missing or incorrect canonical URL for {path}");
+            map.Add(new XElement(ns + "url", new XElement(ns + "loc", url)));
+        }
+        if (!map.HasElements) throw new InvalidDataException("Empty site");
+        map.Save(Path.Combine(root, "sitemap.xml"));
+        File.WriteAllText(Path.Combine(root, "robots.txt"), $"User-agent: *\nAllow: /\n\nSitemap: {Origin}/sitemap.xml\n");
+        Console.WriteLine($"Sitemap: {map.Elements().Count()} URLs");
     }
 
     private static string Render(List<FeedItem> feed, List<GoodreadsShelf.Book> books)
@@ -159,13 +199,14 @@ internal class Program
             }
             html.AppendLine("</div></section>");
         }
-        return html.AppendLine("""
-            </main>
-            <footer id="contact">
+        return html.AppendLine($"""
+            <div id="contact">
               <h2>Say hello</h2>
               Contact me on <a href="https://wa.link/nsysbp">WhatsApp</a>.
               I largely ignore <a href="mailto:matt@mattdurrant.com">email</a> and <a href="https://www.facebook.com/mattdurrant">Facebook</a>.
-            </footer>
+            </div>
+            </main>
+            {SiteFooter}
             </body></html>
             """).ToString();
     }

@@ -60,14 +60,12 @@ internal class Program
             <html lang="en-GB"><head>
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>Photos · Matt Durrant</title>
-              <script src="/theme.js"></script>
-              <link rel="stylesheet" href="/theme.css">
+              {Html.PageHead("/photos/", "Photos · Matt Durrant", "A month-by-month gallery of photographs I’ve taken on my phone. Browse the previews or open an original.")}
               <link rel="stylesheet" href="photos.css">
               <script defer src="photos.js"></script>
             </head><body>
             {Html.SiteNavigation("Photos")}
-            <main>
+            <main id="main">
               <header><div><h1>Photos<span>.</span></h1>
                 <small class="page-count">{photos.Count} {(photos.Count == 1 ? "photo" : "photos")}</small></div>
                 <svg width="110" viewBox="0 0 110 80" aria-hidden="true">
@@ -96,8 +94,9 @@ internal class Program
             }
             page.AppendLine("</div></section>");
         }
-        return page.AppendLine("""
+        return page.AppendLine($"""
             </main>
+            {Html.SiteFooter}
             <dialog aria-label="Photo viewer">
               <div class="bar"><output aria-live="polite"></output><button type="button" aria-label="Close">×</button></div>
               <img alt="">

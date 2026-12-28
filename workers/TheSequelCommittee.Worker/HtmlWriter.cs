@@ -84,13 +84,12 @@ public static class HtmlWriter
             var page = new StringBuilder($"""
                 <!doctype html><html lang="en-GB"><head>
                 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>{HtmlEncode(name)} · The Sequel Committee</title>
-                <script src="/theme.js"></script>
-                <link rel="stylesheet" href="/theme.css">
+                {MattSite.Core.Html.PageHead($"/thesequelcommittee/{id}.html", $"{name} · The Sequel Committee",
+                    $"{name}: {verdict.ToLowerInvariant()} by The Sequel Committee. Compare TMDB scores for all {films.Count} films in release order and see which came out on top.")}
                 <link rel="stylesheet" href="journal.css"><link rel="stylesheet" href="films.css">
                 </head><body>
                 {MattSite.Core.Html.SiteNavigation("Films")}
-                <main class="films"><a class="back" href="./">← All collections</a>
+                <main id="main" class="films"><a class="back" href="./">← All collections</a>
                 <header><h1>{HtmlEncode(name)}<span>.</span></h1></header>
                 <p class="verdict {verdict.ToLowerInvariant()}">{verdict} by the Committee</p>
                 <h2>In release order</h2>
@@ -133,13 +132,16 @@ public static class HtmlWriter
                 page.AppendLine($"""
                     <li><strong>{Percent(f.Score)}</strong><a href="{MovieUrl(f.Movie.MovieTmdbId)}">{HtmlEncode(f.Movie.Title)}</a> · {f.Movie.ReleaseDate:d MMM yyyy}</li>
                     """);
-            page.AppendLine("</ol><footer>Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</footer></main></body></html>");
+            page.AppendLine($"""</ol><p class="page-note">Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></main>{MattSite.Core.Html.SiteFooter}</body></html>""");
             await File.WriteAllTextAsync(Path.Combine(dir, $"{id}.html"), page.ToString());
         }
 
         if (cards.Count == 0) throw new InvalidDataException("Refusing to publish an empty collection index.");
         var sorted = cards.OrderByDescending(c => c.Approved).ThenBy(c => c.Name).Select(c => c.Html);
         var index = template.Replace("<!-- navigation -->", MattSite.Core.Html.SiteNavigation("Films"))
+            .Replace("<!-- head -->", MattSite.Core.Html.PageHead("/thesequelcommittee/", "The Sequel Committee · Matt Durrant",
+                "Should they have stopped at the first one? Explore the best trilogies, the worst sequels and the film series that pass the Committee’s 70% test."))
+            .Replace("<!-- footer -->", MattSite.Core.Html.SiteFooter)
             .Replace("<!-- charts -->", RenderCharts(charts))
             .Replace("<!-- totals -->", $"{cards.Count} collections · {cards.Count(c => c.Approved)} approved")
             .Replace("<!-- collections -->", string.Join('\n', sorted));

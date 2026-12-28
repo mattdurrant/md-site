@@ -23,29 +23,27 @@ public static class EbayRenderer
         </div>
         """;
 
-    private static StringBuilder Start(string title, string intro) => new($"""
+    private static StringBuilder Start(string path, string title, string intro) => new($"""
         <!doctype html>
         <html lang="en-GB"><head>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>{title} · Matt Durrant</title>
-          <script src="/theme.js"></script>
-          <link rel="stylesheet" href="/theme.css">
+          {PageHead(path, $"{title} · Matt Durrant", intro)}
           <link rel="stylesheet" href="collection.css">
           <script defer src="vinyl.js"></script>
         </head><body class="vinyl">
         {SiteNavigation("Vinyl")}
+        <main id="main">
         <header><h1>{title}<span>.</span></h1><p>{intro}</p></header>
-        <main>
         """);
 
     private static string Finish(StringBuilder page) => page.AppendLine($"""
-        </main><footer>Updated {DateTime.UtcNow:d MMM yyyy, HH:mm} UTC</footer></body></html>
+        <p class="page-note">Updated {DateTime.UtcNow:d MMM yyyy, HH:mm} UTC</p></main>{SiteFooter}</body></html>
         """).ToString();
 
     public static string RenderSearchList(IEnumerable<AlbumAggregate> albums)
     {
-        var page = Start("Vinyl wishlist", "Search for vinyl from UK sellers or browse all Discogs listings worldwide. Select an album title to listen on Spotify.");
+        var page = Start("/ebay/searched-albums.html", "Vinyl wishlist", "Search for vinyl from UK sellers or browse all Discogs listings worldwide. Select an album title to listen on Spotify.");
         page.AppendLine(Shops(true));
         page.AppendLine("""
             <div class="tools">
@@ -73,7 +71,7 @@ public static class EbayRenderer
 
     public static string Render(IReadOnlyList<Row> items, bool unavailable = false)
     {
-        var page = Start("Vinyl to buy", "I’m buying my favourite albums on vinyl. Browse eBay prices here or search Discogs for the records on my wishlist.");
+        var page = Start("/ebay/", "Vinyl to buy", "I’m buying my favourite albums on vinyl. Browse eBay prices here or search Discogs for the records on my wishlist.");
         page.AppendLine(Shops(false));
         if (items.Count == 0)
         {

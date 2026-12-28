@@ -14,17 +14,16 @@ public static class HtmlRenderer
             <html lang="en-GB"><head>
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>Favourite albums · {period} · Matt Durrant</title>
-              <script src="/theme.js"></script>
-              <link rel="stylesheet" href="/theme.css">
+              {PageHead(year.HasValue ? $"/albums/years/{year}.html" : "/albums/", $"Favourite albums · {period} · Matt Durrant",
+                  $"My favourite albums {(year.HasValue ? $"from {period}" : "of all time")}, ranked by my Spotify track ratings. Browse the list and explore the tracks on each record.")}
               <link rel="stylesheet" href="{root}collection.css">
             </head><body>
             {SiteNavigation("Albums")}
+            <main id="main">
             <header>
               <h1>Favourite albums<span>.</span></h1>
               <p>Ranked using my track ratings on Spotify.</p>
             </header>
-            <main>
             <div class="tools">
               <details class="years"><summary>{period}</summary>
                 <div><a href="{root}">All time</a>
@@ -70,8 +69,9 @@ public static class HtmlRenderer
                 : "No albums ranked yet.") + "</p>");
         }
         return sb.AppendLine($"""
+            <p class="page-note">Updated {DateTime.UtcNow:d MMM yyyy} · <a href="https://github.com/mattdurrant/md-site/tree/main/workers/Albums.Worker">Source code</a></p>
             </main>
-            <footer>Updated {DateTime.UtcNow:d MMM yyyy} · <a href="https://github.com/mattdurrant/md-site/tree/main/workers/Albums.Worker">Source code</a></footer>
+            {SiteFooter}
             </body></html>
             """).ToString();
     }

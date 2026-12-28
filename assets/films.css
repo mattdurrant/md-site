@@ -55,6 +55,8 @@
   overflow-wrap: anywhere;
 }
 .films .series a[hidden] { display: none; }
+/* Defer layout and paint for off-screen rows in the full catalogue. */
+#all a { content-visibility: auto; contain-intrinsic-height: auto 102px; }
 .series b, .posters b { display: block; font: 650 21px/1.14 Fraunces, Georgia, serif; letter-spacing: -.02em; }
 .series small, .posters small { display: block; margin-top: 8px; font-weight: 600; }
 [data-approved=no] small, .series a:hover b { color: var(--rust); }
@@ -77,7 +79,7 @@
 .ranking { padding-left: 2em; }
 .ranking li { padding: 12px 0; border-top: 1px solid var(--line); }
 .ranking li strong { float: right; margin-left: 12px; }
-footer { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 48px; font-size: 14px; }
+.films .page-note { font-size: 14px; }
 @media (max-width: 920px) { .series { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1000px) {
   .films .tools { flex-wrap: wrap; gap: 10px; }
