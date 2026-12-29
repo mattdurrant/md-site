@@ -49,11 +49,26 @@ if (!html.Contains("2 of 3") || !html.Contains("Unranked") || !html.Contains("19
     throw new Exception("Collection shelf missing progress or album information.");
 var offers = EbayRenderer.Render([
     new("First copy", "https://example.org/1", null, "GBP", 12, false, null, 0, ranked[0]),
-    new("Second copy", "https://example.org/2", null, "GBP", 10, true, DateTime.UtcNow.AddHours(1), null, ranked[0])
+    new("Second copy", "https://example.org/2", null, "GBP", 10, true, DateTime.UtcNow.AddHours(1), 2, ranked[0]),
+    new("Unknown postage", "https://example.org/3", null, "GBP", 1, false, null, null, ranked[0]),
+    new("Expired", "https://example.org/4", null, "GBP", 2, false, DateTime.UtcNow.AddMinutes(-1), 0, ranked[0])
 ]);
 if (offers.Split("<details class=\"offers\"").Length != 2 || !offers.Contains("2 listings")
-    || !offers.Contains("data-postage=\"unknown\"") || !offers.Contains("data-postage=\"known\""))
-    throw new Exception("Expected both listings under one album with independent postage status.");
+    || offers.Contains("Unknown postage") || offers.Contains("Expired") || offers.Contains("Discogs")
+    || !offers.Contains("£8.00 + £2.00 postage") || !offers.Contains("Free postage"))
+    throw new Exception("Only live offers with quoted UK delivery belong in the finder.");
+var wishlist = EbayRenderer.RenderSearchList([ranked[0]]);
+if (wishlist.Split("www.discogs.com").Length != 2 || !wishlist.Contains("ships_from=United+Kingdom"))
+    throw new Exception("Expected just one manual Discogs UK seller search per album.");
+foreach (var postcode in new[] { null, "SW1A 1AA" })
+{
+    using var ebay = new HttpClient(new EbayFixture(postcode != null));
+    var hits = new List<EbayApi.EbayItem>();
+    await foreach (var item in EbayApi.SearchAuctionsAsync(ebay, "test", "EBAY_GB", "GB", "record",
+        maxPriceGbp: 15, deliveryPostcode: postcode)) hits.Add(item);
+    if (hits is not [{ Shipping: 0, Total: 12 }, { Shipping: 2.5m, Total: 14.5m }])
+        throw new Exception("Expected free postage and cheapest valid GBP delivery within budget.");
+}
 VinylCollection.Match(ranked, null);
 if (ranked.Any(a => a.Owned.HasValue)) throw new Exception("Missing playlist should leave ownership unknown.");
 Console.WriteLine("Vinyl collection checks passed.");
@@ -63,10 +78,7 @@ var editions = new List<DiscogsApi.Offer>();
 await DiscogsApi.CollectAsync(client, [new("album", "A & B", "The Record")], editions, TimeSpan.Zero, default);
 if (editions is not [{ ReleaseId: 22, Price: 11.99m, Copies: 3, AlbumId: "album" }])
     throw new Exception("Expected only the matching UK LP with a valid GBP price.");
-var combined = EbayRenderer.Render([], wishlist: ranked);
-if (!combined.Contains("data-album=\"a\"") || !combined.Contains("discogs-status"))
-    throw new Exception("Discogs-only albums must be supported even without eBay listings.");
-Console.WriteLine("Discogs edition and comparison checks passed.");
+Console.WriteLine("Discogs edition and UK delivery checks passed.");
 
 var catalogue = Enumerable.Range(1, 301).Select(n => Album($"id{n}", $"Record {n}")).ToList();
 var cache = new Dictionary<string, CacheEntry>();
@@ -96,6 +108,33 @@ try
 }
 finally { folder.Delete(true); }
 Console.WriteLine("Catalogue and tracklist budget checks passed.");
+
+#nullable enable
+sealed class EbayFixture(bool withPostcode) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+        if (!query.Contains("deliveryCountry:GB") || query.Contains("deliveryPostalCode:SW1A1AA") != withPostcode ||
+            (withPostcode && !Uri.UnescapeDataString(request.Headers.GetValues("X-EBAY-C-ENDUSERCTX").Single()).Contains("country=GB,zip=SW1A1AA")))
+            throw new Exception("Missing UK shipping context.");
+        object Cost(string value, string? currency = "GBP") => new { shippingCost = new { value, currency } };
+        object Listing(params object[] options) => new
+        {
+            itemWebUrl = "https://www.ebay.co.uk/itm/123", price = new { currency = "GBP", value = "12.00" },
+            shippingOptions = options
+        };
+        var body = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            itemSummaries = new[] {
+                Listing(), Listing(Cost("0")), Listing(Cost("5"), Cost("2.50")), Listing(Cost("4")),
+                Listing(Cost("1", "USD")), Listing(Cost("0", null)), Listing(Cost("-1")),
+                Listing(new { type = "PICKUP", shippingCost = new { value = "0", currency = "GBP" } })
+            }
+        });
+        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(body) });
+    }
+}
 
 sealed class DiscogsFixture : HttpMessageHandler
 {

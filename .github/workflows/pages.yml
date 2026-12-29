@@ -2,7 +2,7 @@ name: Build and Publish Site
 
 on:
   schedule:
-    - cron: '07 */4 * * *'   # Leave headroom before Discogs prices expire after six hours.
+    - cron: '07 */4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -146,7 +146,6 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/out/albums
           EBAY_OUTPUT_DIR: ${{ github.workspace }}/out
-          DISCOGS_WISHLIST: ${{ runner.temp }}/vinyl-wishlist.json
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
           SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
@@ -158,21 +157,13 @@ jobs:
           EBAY_ALBUM_LIMIT: 250
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
-          EBAY_MARKETPLACE: ${{ vars.EBAY_MARKETPLACE }}
-          EBAY_DELIVERY_CC: ${{ vars.EBAY_DELIVERY_CC }}
+          EBAY_DELIVERY_POSTCODE: ${{ secrets.EBAY_DELIVERY_POSTCODE }}
           EBAY_MAX_PRICE_GBP: ${{ vars.EBAY_MAX_PRICE_GBP }}
           EBAY_PAGES_PER_QUERY: ${{ vars.EBAY_PAGES_PER_QUERY }}
           EBAY_LIMIT_PER_PAGE: ${{ vars.EBAY_LIMIT_PER_PAGE }}
           EBAY_QUERY_CONCURRENCY: ${{ vars.EBAY_QUERY_CONCURRENCY }}
           EBAY_MAX_RESULTS: ${{ vars.EBAY_MAX_RESULTS }}
         run: dotnet run -c Release
-
-      - name: Refresh Discogs vinyl editions
-        env:
-          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
-          DISCOGS_WISHLIST: ${{ runner.temp }}/vinyl-wishlist.json
-          EBAY_OUTPUT_DIR: ${{ github.workspace }}/out
-        run: dotnet run --project "${{ steps.locate_albums.outputs.csproj }}" -c Release --no-build --no-launch-profile -- --discogs
 
       - name: Verify published album and vinyl files
         shell: bash
@@ -185,7 +176,6 @@ jobs:
           test -s out/ebay/index.html
           test -s out/ebay/searched-albums.html
           test -s out/ebay/collection.html
-          test -s out/ebay/discogs.json
           test -s out/ebay/collection.css
           test -s out/ebay/vinyl.js
 

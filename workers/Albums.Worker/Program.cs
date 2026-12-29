@@ -473,12 +473,13 @@ internal class Program
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
         {
             Console.WriteLine("eBay credentials missing — writing fallback page.");
-            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true, wishlist: topAlbums));
+            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true));
             return;
         }
 
-        var marketplace = Environment.GetEnvironmentVariable("EBAY_MARKETPLACE") ?? "EBAY_GB";
-        var deliveryCc = Environment.GetEnvironmentVariable("EBAY_DELIVERY_CC") ?? "GB";
+        const string marketplace = "EBAY_GB";
+        const string deliveryCc = "GB";
+        var postcode = EnvOpt("EBAY_DELIVERY_POSTCODE");
         var maxTotalGbp = EnvDecimal("EBAY_MAX_PRICE_GBP", 25m);
         var maxPages = EnvInt("EBAY_PAGES_PER_QUERY", 2);
         var limitPerPage = EnvInt("EBAY_LIMIT_PER_PAGE", 50);
@@ -494,12 +495,13 @@ internal class Program
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException or TaskCanceledException)
         {
-            Console.WriteLine("::warning::eBay authentication failed. Keeping Discogs comparisons available.");
-            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true, wishlist: topAlbums));
+            Console.WriteLine("::warning::eBay authentication failed.");
+            await File.WriteAllTextAsync(Path.Combine(outputDir, "ebay", "index.html"), EbayRenderer.Render([], unavailable: true));
             return;
         }
 
         var queries = topAlbums.Select(a => (Album: a, Query: VinylSearchTerm(a) + " vinyl")).ToList();
+        int failedQueries = 0;
 
         var gate = new SemaphoreSlim(Math.Max(1, concurrency));
         var bag = new System.Collections.Concurrent.ConcurrentDictionary<string,
@@ -521,18 +523,17 @@ internal class Program
                     maxPriceGbp: maxTotalGbp,
                     limitPerPage: limitPerPage,
                     maxPages: maxPages,
+                    deliveryPostcode: postcode,
                     log: s => Console.WriteLine($"   [{q.Query}] {s}")
                 ))
                 {
-                    if (!string.Equals(item.Currency, "GBP", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (item.EndTimeUtc <= DateTime.UtcNow) continue;
 
                     // Only include items dispatched from the UK or Europe
                     if (!UkOrEuropeCountries.Contains(item.LocationCountry ?? "")) continue;
 
                     bool isAuction = item.BuyingOptions.Any(x => x.Equals("AUCTION", StringComparison.OrdinalIgnoreCase));
                     bool isBuyNow = item.BuyingOptions.Any(x => x.Equals("FIXED_PRICE", StringComparison.OrdinalIgnoreCase));
-
-                    if (item.Total > maxTotalGbp) continue;
 
                     if (isAuction)
                     {
@@ -554,7 +555,8 @@ internal class Program
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"   ⚠️ eBay query failed for “{q.Query}”: {ex.GetType().Name}: {ex.Message}");
+                Interlocked.Increment(ref failedQueries);
+                Console.WriteLine($"   ⚠️ eBay query failed for “{q.Query}”: {ex.GetType().Name}");
             }
             finally { gate.Release(); }
         }
@@ -579,7 +581,9 @@ internal class Program
         var outDir = Path.Combine(outputDir, "ebay");
         Directory.CreateDirectory(outDir);
 
-        var html = EbayRenderer.Render(rows, wishlist: topAlbums);
+        if (failedQueries > 0)
+            Console.WriteLine($"::warning::{failedQueries} eBay searches failed. Check the delivery settings and API status.");
+        var html = EbayRenderer.Render(rows, unavailable: failedQueries > 0 && rows.Count == 0);
         var outPath = Path.Combine(outDir, "index.html");
         await File.WriteAllTextAsync(outPath, html, Encoding.UTF8);
 

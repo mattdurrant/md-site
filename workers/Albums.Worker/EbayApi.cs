@@ -14,7 +14,7 @@ public static class EbayApi
         string? ImageUrl,
         string Currency,
         decimal Price,           // current bid (if auction) else listing price
-        decimal? Shipping,       // null when unavailable in the listing currency
+        decimal Shipping,        // explicitly quoted, including free delivery
         decimal Total,           // Price + Shipping (same currency)
         DateTime? EndTimeUtc,    // auction end time if available
         string? SellerUsername,
@@ -57,10 +57,20 @@ public static class EbayApi
         decimal maxPriceGbp = 30m,
         int limitPerPage = 50,
         int maxPages = 3,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        string? deliveryPostcode = null)
     {
         // Keep server-side filter broad; rely on client-side Total filter
         var filter = $"buyingOptions:{{AUCTION|FIXED_PRICE}},deliveryCountry:{deliveryCountry}";
+        string? location = null;
+        if (!string.IsNullOrWhiteSpace(deliveryPostcode))
+        {
+            var postcode = deliveryPostcode.Replace(" ", "").ToUpperInvariant();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(postcode, @"\A[A-Z0-9]{5,7}\z"))
+                throw new ArgumentException("Invalid delivery postcode.");
+            filter += $",deliveryPostalCode:{postcode}";
+            location = $"country={deliveryCountry},zip={postcode}";
+        }
         var baseUrl = "https://api.ebay.com/buy/browse/v1/item_summary/search";
 
         int offset = 0;
@@ -85,24 +95,34 @@ public static class EbayApi
                     + $"&filter={Uri.EscapeDataString(filter)}";
 
 
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", marketplaceId);            // EBAY_GB
-            req.Headers.Add("X-EBAY-C-ENDUSERCTX", $"contextualLocation=country={deliveryCountry}");
-
-            var res = await http.SendAsync(req);
-            if ((int)res.StatusCode == 429)
+            async Task<HttpResponseMessage> SearchAsync()
             {
-                await Task.Delay(TimeSpan.FromSeconds(RetryAfter(res)));
-                res = await http.SendAsync(req);
+                for (int attempt = 0; ; attempt++)
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                    req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", marketplaceId);
+                    if (location != null)
+                        req.Headers.Add("X-EBAY-C-ENDUSERCTX", $"contextualLocation={Uri.EscapeDataString(location)}");
+                    var response = await http.SendAsync(req);
+                    if ((int)response.StatusCode != 429 || attempt > 0) return response;
+                    var delay = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
+                    response.Dispose();
+                    await Task.Delay(delay);
+                }
             }
+            using var res = await SearchAsync();
 
             var json = await res.Content.ReadAsStringAsync();
             if (!res.IsSuccessStatusCode)
-                throw new InvalidOperationException($"eBay search failed: {(int)res.StatusCode} {res.ReasonPhrase}\n{json}");
+                throw new InvalidOperationException($"eBay search failed: {(int)res.StatusCode}");
 
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
+            // eBay may return 200 while ignoring invalid filters or a delivery postcode.
+            if (root.TryGetProperty("warnings", out var warnings) && warnings.ValueKind == JsonValueKind.Array &&
+                warnings.EnumerateArray().Any(w => GetInt(w, "errorId") is 12002 or 12015))
+                throw new InvalidOperationException("eBay could not apply the requested delivery filters.");
 
             int returnedCount = 0;
 
@@ -123,11 +143,10 @@ public static class EbayApi
                     // Prefer currentBidPrice for auctions; fallback to price
                     var priceAmt = GetAmountFromChild(it, "currentBidPrice")
                                    ?? GetAmountFromChild(it, "price");
-                    if (priceAmt is null) continue;
-
-                    var shipAmt = GetShippingAmount(it);
-                    decimal? postage = shipAmt?.Currency == priceAmt.Currency ? shipAmt.Value : null;
-                    decimal totalCost = priceAmt.Value + (postage ?? 0m);
+                    if (priceAmt is not { Currency: "GBP", Value: > 0 } || !urlWeb.StartsWith("https://")) continue;
+                    if (GetShippingAmount(it) is not decimal postage) continue;
+                    decimal totalCost = priceAmt.Value + postage;
+                    if (totalCost > maxPriceGbp) continue;
 
                     DateTime? endUtc = GetDateTime(it, "itemEndDate");
 
@@ -173,18 +192,14 @@ public static class EbayApi
     }
 
     // ----- helpers -----
-    private static int RetryAfter(HttpResponseMessage res) =>
-        (res.Headers.TryGetValues("Retry-After", out var vals) && int.TryParse(vals.FirstOrDefault(), out var sec))
-        ? Math.Max(sec, 1) : 2;
-
     private sealed record Amount(string Currency, decimal Value);
 
     private static Amount? GetAmount(JsonElement el)
     {
         if (el.ValueKind != JsonValueKind.Object) return null;
-        var currency = GetString(el, "currency") ?? GetString(el, "convertedFromCurrency") ?? "GBP";
-        var valueStr = GetString(el, "value") ?? GetString(el, "convertedFromValue");
-        if (decimal.TryParse(valueStr, out var v)) return new Amount(currency, v);
+        var currency = GetString(el, "currency");
+        if (currency != null && decimal.TryParse(GetString(el, "value"), System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var v)) return new Amount(currency, v);
         return null;
     }
 
@@ -195,15 +210,18 @@ public static class EbayApi
         return null;
     }
 
-    private static Amount? GetShippingAmount(JsonElement it)
+    private static decimal? GetShippingAmount(JsonElement it)
     {
-        if (it.TryGetProperty("shippingOptions", out var opts) && opts.ValueKind == JsonValueKind.Array && opts.GetArrayLength() > 0)
+        if (!it.TryGetProperty("shippingOptions", out var opts) || opts.ValueKind != JsonValueKind.Array) return null;
+        decimal? cheapest = null;
+        foreach (var option in opts.EnumerateArray())
         {
-            var first = opts[0];
-            if (first.TryGetProperty("shippingCost", out var cost))
-                return GetAmount(cost);
+            if (option.ValueKind != JsonValueKind.Object ||
+                GetString(option, "type") is "PICKUP" or "LOCAL_PICKUP" ||
+                GetAmountFromChild(option, "shippingCost") is not { Currency: "GBP", Value: >= 0 } cost) continue;
+            if (cheapest == null || cost.Value < cheapest) cheapest = cost.Value;
         }
-        return null;
+        return cheapest;
     }
 
     private static string? GetString(JsonElement obj, string name)
@@ -220,7 +238,8 @@ public static class EbayApi
     {
         var s = GetString(obj, name);
         if (string.IsNullOrWhiteSpace(s)) return null;
-        if (DateTime.TryParse(s, out var dt)) return DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+        if (DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var dt)) return dt.UtcDateTime;
         return null;
     }
 

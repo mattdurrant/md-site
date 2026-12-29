@@ -9,11 +9,10 @@ public static class EbayRenderer
     public sealed record Row(string Title, string Url, string? ImageUrl, string Currency,
         decimal Total, bool IsAuction, DateTime? EndUtc, decimal? Shipping = null, AlbumAggregate? Album = null);
 
-    private static string DiscogsUrl(AlbumAggregate album, bool uk)
+    private static string DiscogsUrl(AlbumAggregate album)
     {
         var query = Uri.EscapeDataString(Program.VinylSearchTerm(album));
-        var filters = uk ? "&ships_from=United+Kingdom&currency=GBP" : "";
-        return $"https://www.discogs.com/sell/list?q={query}&format=Vinyl{filters}";
+        return $"https://www.discogs.com/sell/list?q={query}&format=Vinyl&ships_from=United+Kingdom&currency=GBP";
     }
 
     private static string Shops(string current) => $"""
@@ -94,7 +93,7 @@ public static class EbayRenderer
 
     public static string RenderSearchList(IEnumerable<AlbumAggregate> albums)
     {
-        var page = Start("/ebay/searched-albums.html", "Vinyl wishlist", "Search for vinyl from UK sellers or browse all Discogs listings worldwide. Select an album title to listen on Spotify.");
+        var page = Start("/ebay/searched-albums.html", "Vinyl wishlist", "These are manual searches. Check postage on the seller’s page, or use Compare prices for listings with UK postage included.");
         page.AppendLine(Shops("wanted"));
         page.AppendLine("""
             <div class="tools">
@@ -110,9 +109,8 @@ public static class EbayRenderer
                 <li><div class="wanted-row">
                   <a class="album" href="https://open.spotify.com/album/{E(a.AlbumId)}" target="_blank" rel="noopener">{E(a.AlbumName)} – {E(string.Join(", ", a.Artists))}</a>
                   <div class="markets">
-                    <a href="{E(DiscogsUrl(a, true))}" target="_blank" rel="noopener">Discogs UK ↗</a>
-                    <a href="{E(DiscogsUrl(a, false))}" target="_blank" rel="noopener">Discogs worldwide ↗</a>
-                    <a href="{E(ebay)}" target="_blank" rel="noopener">eBay UK ↗</a>
+                    <a href="{E(DiscogsUrl(a))}" target="_blank" rel="noopener">Search Discogs UK sellers ↗</a>
+                    <a href="{E(ebay)}" target="_blank" rel="noopener">Search eBay UK ↗</a>
                   </div>
                 </div></li>
                 """);
@@ -120,26 +118,25 @@ public static class EbayRenderer
         return Finish(page.AppendLine("</ol>"));
     }
 
-    public static string Render(IReadOnlyList<Row> items, bool unavailable = false, IReadOnlyList<AlbumAggregate>? wishlist = null)
+    public static string Render(IReadOnlyList<Row> items, bool unavailable = false)
     {
-        var page = Start("/ebay/", "Vinyl to buy", "I’m buying my favourite albums on vinyl. Compare eBay listings with prices for individual vinyl editions on Discogs.");
+        var page = Start("/ebay/", "Vinyl to buy", "I’m buying my favourite albums on vinyl. Every price includes the postage eBay quotes for UK delivery.");
         page.AppendLine(Shops("offers"));
+        items = items.Where(i => i.Currency == "GBP" && i.Shipping >= 0 && i.Total > i.Shipping &&
+            (i.EndUtc == null ? !i.IsAuction : i.EndUtc > DateTime.UtcNow)).ToArray();
         if (items.Count == 0)
         {
             page.AppendLine(unavailable ? "<p>eBay listings are temporarily unavailable.</p>" : "<p>No matching eBay listings this time.</p>");
-            if (wishlist is not { Count: > 0 }) return Finish(page);
+            return Finish(page);
         }
         page.AppendLine("""
             <form hidden class="tools">
               <select name="view" aria-label="Listing view">
                 <option value="grouped">By album</option><option value="flat">All results</option>
               </select>
-              <select name="source" aria-label="Marketplace">
-                <option value="">Both sites</option><option value="ebay">eBay</option><option value="discogs">Discogs</option>
-              </select>
               <input type="search" aria-label="Search albums, artists or listings" placeholder="Search records">
               <select name="kind" aria-label="Listing type">
-                <option value="">All types</option><option value="auction">eBay auctions</option><option value="fixed">eBay Buy It Now</option>
+                <option value="">All types</option><option value="auction">Auctions</option><option value="fixed">Buy It Now</option>
               </select>
               <input type="number" name="budget" min="0" step="0.01" placeholder="Max £" aria-label="Maximum price in pounds">
               <select name="order" aria-label="Sort by">
@@ -147,42 +144,30 @@ public static class EbayRenderer
               </select>
               <button type="reset">Reset</button>
             </form>
-            <div class="summary"><output aria-live="polite"></output>eBay prices include known postage. Discogs shows worldwide starting prices before postage for up to two vinyl editions per album. A UK pressing can ship from abroad.
-              <p id="discogs-status" role="status">Discogs comparisons require JavaScript.</p>
+            <div class="summary"><output aria-live="polite"></output>Auctions show the current bid plus postage. Check availability and the final total for your postcode on eBay.
             </div>
             <div class="groups">
             """);
-        var listings = items.ToLookup(i => i.Album?.AlbumId);
-        var albums = items.Select(i => i.Album).Concat(wishlist ?? []).DistinctBy(a => a?.AlbumId);
-        foreach (var album in albums.OrderBy(a => a?.OverallRank ?? int.MaxValue))
+        foreach (var group in items.GroupBy(i => i.Album?.AlbumId).OrderBy(g => g.First().Album?.OverallRank ?? int.MaxValue))
         {
-            var group = listings[album?.AlbumId];
+            var album = group.First().Album;
             var title = album == null ? "Other listings" : E(album.AlbumName);
             var artist = album == null ? "" : E(string.Join(", ", album.Artists));
             var rank = album?.OverallRank;
             page.AppendLine($"""
-                <div class="album-result" data-rank="{rank}" data-album="{E(album?.AlbumId ?? "")}" {(group.Any() ? "" : "hidden")}>
-                <details class="offers">
+                <details class="offers" data-rank="{rank}">
                   <summary>
                     <div class="cover">{(album == null ? "" : Cover(album))}</div>
                     <div class="identity">{(rank.HasValue ? $"<b>#{rank:00}</b>" : "")}<h2>{title}</h2><div class="artist">{artist}</div></div>
                     <div class="prices">{group.Count()} {(group.Count() == 1 ? "listing" : "listings")}</div>
                   </summary>
                 """);
-            if (album != null)
-                page.AppendLine($"""
-                    <div class="markets">
-                      <a href="{E(DiscogsUrl(album, true))}" target="_blank" rel="noopener">Discogs UK ↗</a>
-                      <a href="{E(DiscogsUrl(album, false))}" target="_blank" rel="noopener">Discogs worldwide ↗</a>
-                    </div>
-                    """);
             page.AppendLine("""<div class="listings">""");
             foreach (var item in group) AppendListing(page, item);
-            page.AppendLine("</div></details></div>");
+            page.AppendLine("</div></details>");
         }
         return Finish(page.AppendLine("""
             </div><div class="listings flat" hidden></div>
-            <p class="page-note">This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.</p>
             """));
     }
 
@@ -190,17 +175,13 @@ public static class EbayRenderer
     {
         string Money(decimal value) => (item.Currency == "GBP" ? "£" : E(item.Currency) + " ") +
             value.ToString("0.00", CultureInfo.InvariantCulture);
-        var postage = item.Shipping switch
-        {
-            null => "Check postage",
-            0 => "Free postage",
-            decimal cost => $"{Money(item.Total - cost)} + {Money(cost)} postage"
-        };
+        var postage = item.Shipping is decimal cost && cost > 0
+            ? $"{Money(item.Total - cost)} + {Money(cost)} postage" : "Free postage";
         var photo = string.IsNullOrWhiteSpace(item.ImageUrl)
             ? """<span class="record"></span>"""
             : $"""<img loading="lazy" src="{E(item.ImageUrl)}" alt="">""";
         page.AppendLine($"""
-            <article data-kind="{(item.IsAuction ? "auction" : "fixed")}" data-price="{item.Total.ToString(CultureInfo.InvariantCulture)}" data-postage="{(item.Shipping.HasValue ? "known" : "unknown")}">
+            <article data-kind="{(item.IsAuction ? "auction" : "fixed")}" data-price="{item.Total.ToString(CultureInfo.InvariantCulture)}" data-end="{item.EndUtc?.ToUniversalTime():O}">
               <a class="listing" href="{E(item.Url)}" target="_blank" rel="noopener">
                 <div class="cover">{photo}</div>
                 <div>
@@ -214,14 +195,10 @@ public static class EbayRenderer
         page.AppendLine($"""
                   </div>
                   <h2>{E(item.Title)}</h2>
-                  <strong>{Money(item.Total)}</strong> <small>{postage}</small>
+                  <strong>{Money(item.Total)} delivered</strong> <small>{postage}</small>
                 </div>
               </a>
             """);
-        if (item.Album is { } album)
-            page.AppendLine($"""
-                <a class="compare" href="{E(DiscogsUrl(album, true))}" target="_blank" rel="noopener">Search Discogs UK for {E(Program.VinylSearchTerm(album))} ↗</a>
-                """);
         page.AppendLine("</article>");
     }
 }
